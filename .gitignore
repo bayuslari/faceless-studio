@@ -5,3 +5,4 @@ out
 .env
 project.json
 .env.dulu
+tsconfig.tsbuildinfo
