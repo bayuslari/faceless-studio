@@ -2,4 +2,6 @@ node_modules
 .next
 out
 .env.local
+.env
 project.json
+.env.dulu
