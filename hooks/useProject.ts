@@ -6,22 +6,54 @@ import type {
   EditClip,
   FootageClip,
   ScriptProvider,
+  Segment,
   VideoScript,
+  VoiceModel,
   VoiceProvider,
   WordBoundary,
 } from '@/lib/types';
+import type { BlockRange } from '@/lib/timing';
 import { defaultKenBurns } from '@/lib/kenburns';
-import { saveDraft, loadDraft, clearDraft } from '@/lib/draft';
+import { guessKeywords } from '@/lib/script-import';
+import { saveDraft, loadDraft, createDraft, deleteDraft, listDrafts, type DraftMeta } from '@/lib/draft';
 
 export type Phase = 'idle' | 'writing' | 'voicing' | 'gathering' | 'ready' | 'error';
 
 interface TtsPayload {
   audioBase64: string;
+  mimeType: string;
   words: WordBoundary[];
   durationSec: number;
-  ranges: { startSec: number; endSec: number }[];
+  ranges: BlockRange[];
   cues: CaptionCue[];
   srt: string;
+}
+
+/**
+ * The hook and outro are narrated but, on their own, have no visual/keywords
+ * — fold them into ordinary segments (in playback order, per `ranges`) so
+ * they get their own timeline slot and footage search instead of being
+ * silently skipped.
+ */
+function withHookAndOutro(script: VideoScript, ranges: BlockRange[]): VideoScript {
+  let segIdx = 0;
+  const segments: Segment[] = ranges.map((r) => {
+    if (r.kind === 'hook') {
+      // no LLM-written visual description exists for the hook — use the hook
+      // text itself so the AI-prompt box has something real to work with
+      return { narration: script.hook, visual: script.hook, type: 'stock', keywords: guessKeywords(script.hook) };
+    }
+    if (r.kind === 'outro') {
+      return {
+        narration: script.outro,
+        visual: script.outro,
+        type: 'stock',
+        keywords: guessKeywords(script.outro),
+      };
+    }
+    return script.segments[segIdx++];
+  });
+  return { ...script, segments };
 }
 
 export interface ProjectState {
@@ -29,6 +61,7 @@ export interface ProjectState {
   error: string | null;
   script: VideoScript | null;
   audioBase64: string;
+  mimeType: string;
   durationSec: number;
   words: WordBoundary[];
   cues: CaptionCue[];
@@ -39,6 +72,7 @@ export interface ProjectState {
 export interface RunOptions {
   scriptProvider: ScriptProvider;
   voiceProvider: VoiceProvider;
+  voiceModel: VoiceModel;
 }
 
 const initial: ProjectState = {
@@ -46,6 +80,7 @@ const initial: ProjectState = {
   error: null,
   script: null,
   audioBase64: '',
+  mimeType: 'audio/mpeg',
   durationSec: 0,
   words: [],
   cues: [],
@@ -62,86 +97,177 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error ?? `Request gagal (${res.status})`);
+  if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
   return data as T;
 }
 
 export function useProject() {
   const [state, setState] = useState<ProjectState>(initial);
-  const [draftAvailable, setDraftAvailable] = useState(false);
+  const [drafts, setDrafts] = useState<DraftMeta[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // which draft slot the current project is saved to — null until the
+  // first autosave creates one, so a new project never overwrites the last
+  const draftId = useRef<number | null>(null);
 
-  useEffect(() => {
-    loadDraft<Persisted>().then((d) => {
-      if (d?.script) setDraftAvailable(true);
-    });
+  const refreshDrafts = useCallback(async () => {
+    setDrafts(await listDrafts());
   }, []);
 
   useEffect(() => {
-    if (state.phase !== 'ready') return;
+    void refreshDrafts();
+  }, [refreshDrafts]);
+
+  const persistDraft = useCallback(
+    async (s: ProjectState) => {
+      const { phase, error, ...persisted } = s;
+      if (draftId.current == null) {
+        draftId.current = await createDraft(persisted);
+      } else {
+        await saveDraft(draftId.current, persisted);
+      }
+      void refreshDrafts();
+    },
+    [refreshDrafts],
+  );
+
+  useEffect(() => {
+    // save as soon as paid voiceover work exists (phase 'gathering'), not just
+    // once footage search finishes too — a reload mid-search shouldn't throw
+    // away audio that already cost money to generate
+    if (state.phase !== 'ready' && state.phase !== 'gathering') return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      const { phase, error, ...persisted } = state;
-      void saveDraft(persisted);
-    }, 800);
+    saveTimer.current = setTimeout(() => void persistDraft(state), 800);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [state]);
+  }, [state, persistDraft]);
 
-  const run = useCallback(async (topic: string, opts: RunOptions) => {
-    setState({ ...initial, phase: 'writing' });
-    try {
-      const { script } = await postJson<{ script: VideoScript }>('/api/generate', {
-        topic,
-        provider: opts.scriptProvider,
-      });
+  /** Explicit "Save draft" — saves immediately instead of waiting on the debounce. */
+  const saveNow = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    await persistDraft(state);
+  }, [state, persistDraft]);
+
+  /**
+   * Stage once a voiceover exists (whatever its source): attach audio +
+   * timing, then pull footage for each segment. `/api/tts` and `/api/align`
+   * deliberately return the same shape so either one can flow through here.
+   */
+  const gatherFrom = useCallback(async (rawScript: VideoScript, tts: TtsPayload) => {
+    // fold hook/outro into their own segments so nothing is left without a visual
+    const script = withHookAndOutro(rawScript, tts.ranges);
+    const clips: EditClip[] = script.segments.map((seg, i) => ({
+      segmentIndex: i,
+      startSec: tts.ranges[i]?.startSec ?? 0,
+      endSec: tts.ranges[i]?.endSec ?? 0,
+      clip: null,
+      trimStartSec: 0,
+      kenBurns: defaultKenBurns(seg.type),
+    }));
+    setState((s) => ({
+      ...s,
+      script,
+      audioBase64: tts.audioBase64,
+      mimeType: tts.mimeType ?? 'audio/mpeg',
+      durationSec: tts.durationSec,
+      words: tts.words,
+      cues: tts.cues,
+      clips,
+      phase: 'gathering',
+    }));
+
+    await Promise.all(
+      script.segments.map(async (seg, i) => {
+        try {
+          const { clips: found } = await postJson<{ clips: FootageClip[] }>('/api/footage', {
+            keywords: seg.keywords,
+          });
+          setState((s) => {
+            const nextClips = [...s.clips];
+            if (found[0]) nextClips[i] = { ...nextClips[i], clip: found[0] };
+            return { ...s, footage: { ...s.footage, [i]: found }, clips: nextClips };
+          });
+        } catch {
+          /* one segment failing doesn't fail the whole run */
+        }
+      }),
+    );
+
+    setState((s) => ({ ...s, phase: 'ready' }));
+  }, []);
+
+  /** Synthesize voiceover from a script, then move on to footage. */
+  const voiceAndGather = useCallback(
+    async (script: VideoScript, opts: RunOptions) => {
       setState((s) => ({ ...s, script, phase: 'voicing' }));
-
       const tts = await postJson<TtsPayload>('/api/tts', {
         script,
         provider: opts.voiceProvider,
+        model: opts.voiceModel,
       });
-      const clips: EditClip[] = script.segments.map((seg, i) => ({
-        segmentIndex: i,
-        startSec: tts.ranges[i]?.startSec ?? 0,
-        endSec: tts.ranges[i]?.endSec ?? 0,
-        clip: null,
-        trimStartSec: 0,
-        kenBurns: defaultKenBurns(seg.type),
-      }));
-      setState((s) => ({
-        ...s,
-        audioBase64: tts.audioBase64,
-        durationSec: tts.durationSec,
-        words: tts.words,
-        cues: tts.cues,
-        clips,
-        phase: 'gathering',
-      }));
+      await gatherFrom(script, tts);
+    },
+    [gatherFrom],
+  );
 
-      await Promise.all(
-        script.segments.map(async (seg, i) => {
-          try {
-            const { clips: found } = await postJson<{ clips: FootageClip[] }>('/api/footage', {
-              keywords: seg.keywords,
-            });
-            setState((s) => {
-              const nextClips = [...s.clips];
-              if (found[0]) nextClips[i] = { ...nextClips[i], clip: found[0] };
-              return { ...s, footage: { ...s.footage, [i]: found }, clips: nextClips };
-            });
-          } catch {
-            /* satu segmen gagal tidak menggagalkan semua */
-          }
-        }),
-      );
-
-      setState((s) => ({ ...s, phase: 'ready' }));
-    } catch (err: any) {
-      setState((s) => ({ ...s, phase: 'error', error: err?.message ?? 'Terjadi kesalahan.' }));
-    }
+  const fail = useCallback((err: any) => {
+    setState((s) => ({ ...s, phase: 'error', error: err?.message ?? 'Something went wrong.' }));
   }, []);
+
+  /** Entry point 1: from a topic — script is AI-written, then voiceover + footage. */
+  const run = useCallback(
+    async (topic: string, opts: RunOptions) => {
+      draftId.current = null;
+      setState({ ...initial, phase: 'writing' });
+      try {
+        const { script } = await postJson<{ script: VideoScript }>('/api/generate', {
+          topic,
+          provider: opts.scriptProvider,
+        });
+        await voiceAndGather(script, opts);
+      } catch (err: any) {
+        fail(err);
+      }
+    },
+    [voiceAndGather, fail],
+  );
+
+  /**
+   * Entry point 3: both script AND voiceover already exist. Audio is
+   * uploaded, per-word timing comes from forced alignment via `/api/align`.
+   */
+  const runFromScriptAndAudio = useCallback(
+    async (script: VideoScript, audio: File) => {
+      draftId.current = null;
+      setState({ ...initial, script, phase: 'voicing' });
+      try {
+        const form = new FormData();
+        form.append('audio', audio);
+        form.append('script', JSON.stringify(script));
+        const res = await fetch('/api/align', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error ?? `Alignment failed (${res.status})`);
+        await gatherFrom(script, data as TtsPayload);
+      } catch (err: any) {
+        fail(err);
+      }
+    },
+    [gatherFrom, fail],
+  );
+
+  /** Entry point 2: script already exists (written manually in the Claude app), straight to voiceover. */
+  const runFromScript = useCallback(
+    async (script: VideoScript, opts: RunOptions) => {
+      draftId.current = null;
+      setState({ ...initial, phase: 'voicing' });
+      try {
+        await voiceAndGather(script, opts);
+      } catch (err: any) {
+        fail(err);
+      }
+    },
+    [voiceAndGather, fail],
+  );
 
   const research = useCallback(async (index: number, keywords: string[]) => {
     try {
@@ -150,16 +276,38 @@ export function useProject() {
       });
       setState((s) => ({ ...s, footage: { ...s.footage, [index]: found } }));
     } catch {
-      /* biarkan hasil lama */
+      /* keep the previous results */
     }
   }, []);
 
-  const generateImageFor = useCallback(async (index: number, prompt: string) => {
-    const { url } = await postJson<{ url: string }>('/api/image', { prompt });
+  const generateImageFor = useCallback(async (index: number, prompt: string, provider: 'free' | 'paid' = 'paid') => {
+    const { url } = await postJson<{ url: string }>('/api/image', { prompt, provider });
     const aiClip: FootageClip = {
-      id: `ai-${index}-${Date.now()}`,
+      id: `ai-image-${index}-${Date.now()}`,
       source: 'ai',
       kind: 'image',
+      thumb: url,
+      videoUrl: url,
+      width: 1280,
+      height: 720,
+      durationSec: 0,
+      author: 'AI',
+      pageUrl: url,
+    };
+    setState((s) => {
+      const clips = [...s.clips];
+      clips[index] = { ...clips[index], clip: aiClip, trimStartSec: 0 };
+      const existing = s.footage[index] ?? [];
+      return { ...s, clips, footage: { ...s.footage, [index]: [aiClip, ...existing] } };
+    });
+  }, []);
+
+  const generateVideoFor = useCallback(async (index: number, prompt: string) => {
+    const { url } = await postJson<{ url: string }>('/api/video', { prompt });
+    const aiClip: FootageClip = {
+      id: `ai-video-${index}-${Date.now()}`,
+      source: 'ai',
+      kind: 'video',
       thumb: url,
       videoUrl: url,
       width: 1280,
@@ -192,29 +340,43 @@ export function useProject() {
     });
   }, []);
 
-  const restore = useCallback(async () => {
-    const d = await loadDraft<Persisted>();
+  const restore = useCallback(async (id: number) => {
+    const d = await loadDraft<Persisted>(id);
     if (d?.script) {
+      draftId.current = id;
       setState({ ...initial, ...d, phase: 'ready' });
-      setDraftAvailable(false);
     }
   }, []);
 
-  const reset = useCallback(async () => {
-    await clearDraft();
-    setDraftAvailable(false);
+  /** Start a new project. The current one stays saved under its own draft slot. */
+  const reset = useCallback(() => {
+    draftId.current = null;
     setState(initial);
   }, []);
 
+  const removeDraft = useCallback(
+    async (id: number) => {
+      await deleteDraft(id);
+      if (draftId.current === id) draftId.current = null;
+      await refreshDrafts();
+    },
+    [refreshDrafts],
+  );
+
   return {
     state,
-    draftAvailable,
+    drafts,
     run,
+    runFromScript,
+    runFromScriptAndAudio,
     research,
     generateImageFor,
+    generateVideoFor,
     updateClip,
     updateCue,
     restore,
     reset,
+    removeDraft,
+    saveNow,
   };
 }

@@ -17,8 +17,10 @@ interface Props {
   updateClip: (index: number, patch: Partial<EditClip>) => void;
   updateCue: (index: number, text: string) => void;
   onResearch: (index: number, keywords: string[]) => Promise<void>;
-  onGenerateImage: (index: number, prompt: string) => Promise<void>;
+  onGenerateImage: (index: number, prompt: string, provider?: 'free' | 'paid') => Promise<void>;
+  onGenerateVideo: (index: number, prompt: string) => Promise<void>;
   onReset: () => void;
+  onSaveDraft: () => Promise<void>;
 }
 
 export default function Editor({
@@ -28,17 +30,23 @@ export default function Editor({
   updateCue,
   onResearch,
   onGenerateImage,
+  onGenerateVideo,
   onReset,
+  onSaveDraft,
 }: Props) {
-  const { script, clips, cues, footage, audioBase64, durationSec } = state;
+  const { script, clips, cues, footage, audioBase64, mimeType, durationSec } = state;
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState(0);
   const [editingCaption, setEditingCaption] = useState(false);
+  const [saved, setSaved] = useState(false);
 
-  const audioSrc = useMemo(() => `data:audio/mpeg;base64,${audioBase64}`, [audioBase64]);
+  const audioSrc = useMemo(
+    () => `data:${mimeType};base64,${audioBase64}`,
+    [mimeType, audioBase64],
+  );
 
   const activeIndex = useMemo(() => {
     let idx = clips.findIndex((c) => t >= c.startSec && t < c.endSec);
@@ -68,7 +76,7 @@ export default function Editor({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // ganti sumber video saat klip video aktif berganti
+  // swap the video source when the active video clip changes
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !active?.clip || active.clip.kind !== 'video') return;
@@ -134,7 +142,7 @@ export default function Editor({
 
   const exportEdl = () => {
     if (!script) return;
-    const edl: ProjectEDL = { title: script.title, audioBase64, durationSec, clips, cues };
+    const edl: ProjectEDL = { title: script.title, audioBase64, mimeType, durationSec, clips, cues };
     download('project.json', JSON.stringify(edl, null, 2), 'application/json');
   };
 
@@ -147,14 +155,31 @@ export default function Editor({
         <div className="title">{script?.title}</div>
         <div className="exports">
           <button onClick={() => download('captions.srt', cuesToSrt(cues))}>SRT</button>
-          <button onClick={() => download('voiceover.mp3', base64ToBlob(audioBase64, 'audio/mpeg'))}>
+          <button
+            onClick={() =>
+              download(
+                `voiceover.${mimeType === 'audio/wav' ? 'wav' : 'mp3'}`,
+                base64ToBlob(audioBase64, mimeType),
+              )
+            }
+          >
             Voiceover
           </button>
           <button className="primary" onClick={exportEdl}>
             Export EDL
           </button>
+          <button
+            className="ghost"
+            onClick={async () => {
+              await onSaveDraft();
+              setSaved(true);
+              setTimeout(() => setSaved(false), 1500);
+            }}
+          >
+            {saved ? 'Saved ✓' : 'Save draft'}
+          </button>
           <button className="ghost" onClick={onReset}>
-            Baru
+            New
           </button>
         </div>
       </header>
@@ -171,7 +196,7 @@ export default function Editor({
                 )
               ) : (
                 <div className="media placeholder" style={{ transform }}>
-                  <span>{active ? 'Belum ada visual untuk segmen ini' : '—'}</span>
+                  <span>{active ? 'No visual for this segment yet' : '—'}</span>
                 </div>
               )}
 
@@ -190,7 +215,7 @@ export default function Editor({
                   <div
                     className="caption"
                     onDoubleClick={() => activeCueIndex >= 0 && setEditingCaption(true)}
-                    title="Klik dua kali untuk edit"
+                    title="Double-click to edit"
                   >
                     {caption}
                   </div>
@@ -245,7 +270,8 @@ export default function Editor({
               replicateReady={replicateReady}
               onChange={(patch) => updateClip(selected, patch)}
               onResearch={(kw: string[]) => onResearch(selected, kw)}
-              onGenerateImage={(p: string) => onGenerateImage(selected, p)}
+              onGenerateImage={(p: string, prov?: 'free' | 'paid') => onGenerateImage(selected, p, prov)}
+              onGenerateVideo={(p: string) => onGenerateVideo(selected, p)}
             />
           )}
         </aside>

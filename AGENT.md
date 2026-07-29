@@ -1,70 +1,97 @@
 # AGENT.md
 
-Panduan buat AI agent (atau developer baru) yang kerja di repo ini. Baca ini dulu
-sebelum ngoding.
+Guide for an AI agent (or a new developer) working in this repo. Read this
+before writing code.
 
-## Apa ini
+## What this is
 
-Faceless Studio: web app Next.js (App Router + TypeScript) buat produksi video
-faceless "kamu harus tau". Alur: topik → naskah → voiceover → footage → editor
-timeline (trim + Ken Burns) → export MP4.
+Faceless Studio: a Next.js web app (App Router + TypeScript) for producing
+faceless "you need to know this" videos. Flow: topic → script → voiceover →
+footage → editor timeline (trim + Ken Burns) → export MP4.
 
-Prinsip produk: semua langkah AI ada versi gratisnya, dengan switch ke versi
-berbayar. Hemat biaya itu tujuan utama, jangan kunci user ke provider mahal.
+Product principle: every AI step has a free option, with a switch to a paid
+one. Keeping cost down is the main goal — don't lock the user into an
+expensive provider.
 
-## Cara jalan
+## Running it
 
 ```bash
-npm install
-cp .env.example .env.local     # isi minimal OPENROUTER_API_KEY + PEXELS/PIXABAY
-npm run dev                    # http://localhost:3000
-npm run typecheck              # tsc --noEmit untuk app
-npx tsc -p tsconfig.remotion.json   # typecheck komposisi Remotion (terpisah)
-npm run render                 # render MP4 dari project.json via Remotion
+pnpm install
+cp .env.example .env.local     # fill in at least OPENROUTER_API_KEY + PEXELS/PIXABAY
+pnpm run dev                    # http://localhost:3000
+pnpm run typecheck              # tsc --noEmit for the app
+pnpm exec tsc -p tsconfig.remotion.json   # typecheck the Remotion composition (separate)
+pnpm run render                 # render MP4 from project.json via Remotion
 ```
 
-## Aturan arsitektur
+## Architecture rules
 
-- **Semua panggilan berkunci key jalan di server**, di `app/api/*/route.ts`, pakai
-  `export const runtime = 'nodejs'`. Jangan pernah taruh API key atau panggil
-  provider dari komponen client. `msedge-tts` khususnya WAJIB Node runtime dan
-  sudah didaftarkan di `serverExternalPackages` (next.config.mjs).
-- **`lib/` = logika murni + integrasi provider.** Tiap provider satu file:
-  `openrouter.ts`, `anthropic.ts`, `tts.ts` (Edge), `elevenlabs.ts`, `footage.ts`
-  (Pexels+Pixabay), `replicate.ts` (gambar). Route tinggal manggil lib, tipis saja.
-- **Tipe terpusat di `lib/types.ts`.** Kalau nambah field, ubah di sini dulu, biar
-  Editor, hook, dan Remotion ikut ketahuan kalau ada yang belum disesuaikan.
-- **Provider dipilih di client, dikirim sebagai param** ke route (`provider: 'free'
-  | 'claude'`, dst). `app/api/config` cuma balikin boolean provider mana yang
-  tersedia (JANGAN pernah balikin nilai key-nya).
-- **State proyek di `hooks/useProject.ts`.** Satu sumber kebenaran. Autosave ke
-  IndexedDB (`lib/draft.ts`), bukan localStorage, karena audio base64 bisa 3-4 MB.
+- **Every call that needs a key runs server-side**, in `app/api/*/route.ts`,
+  with `export const runtime = 'nodejs'`. Never put an API key or provider
+  call in a client component. `msedge-tts` in particular REQUIRES the Node
+  runtime and is already registered in `serverExternalPackages`
+  (next.config.mjs).
+- **`lib/` = pure logic + provider integrations.** One file per provider:
+  `openrouter.ts`, `anthropic.ts`, `tts.ts` (Edge), `elevenlabs.ts`,
+  `minimax-tts.ts` (Minimax via Replicate), `align.ts` (forced alignment),
+  `footage.ts` (Pexels+Pixabay), `replicate.ts` (image/video generation).
+  Routes just call into `lib/`, and stay thin.
+- **Types are centralized in `lib/types.ts`.** Add a field there first, so
+  the Editor, hooks, and Remotion all get flagged wherever they're out of
+  sync.
+- **Provider is chosen client-side, sent as a param** to the route
+  (`provider: 'free' | 'claude'`, etc). `app/api/config` only returns which
+  providers are available as booleans (NEVER the key values themselves).
+- **Project state lives in `hooks/useProject.ts`.** Single source of truth.
+  Autosaves to IndexedDB (`lib/draft.ts`), not localStorage, because the
+  audio base64 can be 3-4 MB.
+- **Audio isn't always mp3.** `TtsResult` and `ProjectEDL` carry a
+  `mimeType`; the Editor and Remotion build their `data:` URI from that
+  field. Don't hardcode `audio/mpeg` again.
+- **`lib/` imports between files: use the `.js` extension ONLY for
+  `import type`** (erased at compile time, so webpack never sees it).
+  Runtime imports must have no extension, or `next build` fails "Module not
+  found" — and `tsc --noEmit` does NOT catch this. Run `pnpm exec next build`
+  whenever you add a new `lib/` file.
 
-## Timing itu tulang punggung
+## Timing is the backbone
 
-`lib/tts.ts` dan `lib/elevenlabs.ts` mengembalikan `WordBoundary[]` (timing per
-kata). Dari situ:
-- `segmentTimeRanges()` memetakan tiap segmen naskah ke rentang waktu di voiceover
-  (dengan menghitung kata, BUKAN menebak).
-- `groupCues()` memecah kata jadi caption pendek berbasis jumlah kata / durasi /
-  jeda antar-kata. JANGAN balik ke deteksi tanda baca: Edge TTS Indonesia tidak
-  menyertakan tanda baca di token kata, itu penyebab bug "caption raksasa" dulu.
+Three voice sources feed the editor, and they split into two groups:
 
-Voiceover (`<audio>`) adalah master clock editor. Semua visual dan caption ikut
-`audio.currentTime`, bukan clock sendiri.
+- **Native timing:** `lib/tts.ts` (Edge) and `lib/elevenlabs.ts` return
+  `WordBoundary[]` straight from synthesis.
+- **Patched-in timing:** `lib/minimax-tts.ts` (Minimax via Replicate) and the
+  upload-your-own-voiceover path return raw audio with no timing, so both
+  run through `lib/align.ts` (ElevenLabs forced alignment: audio + transcript
+  → per-word timing) afterward. Rule: whatever reaches the editor MUST carry
+  `WordBoundary[]`, no exceptions.
 
-## Konvensi
+From there:
+- `segmentTimeRanges()` maps each script segment to a time range in the
+  voiceover (by counting words, NOT guessing).
+- `groupCues()` splits words into short captions based on word count /
+  duration / gaps between words. DO NOT go back to punctuation detection:
+  Edge TTS doesn't include punctuation in word tokens, and that was the
+  cause of the old "giant caption" bug.
 
-- Bahasa UI dan komentar: Indonesia. Nama variabel/tipe: Inggris.
-- CSS di `app/globals.css` pakai CSS variables + className semantik (bukan utility
-  Tailwind). Tetap konsisten dengan itu.
-- Warna klip di timeline = INFORMASI (sumber klip), bukan dekorasi. Lihat
-  `lib/palette.ts`.
-- Ken Burns (`lib/kenburns.ts`) dipakai bareng preview DAN Remotion. Kalau ubah,
-  cek dua-duanya biar hasil render = preview.
+The voiceover (`<audio>`) is the editor's master clock. All visuals and
+captions follow `audio.currentTime`, not their own clock.
 
-## Sebelum bilang "selesai"
+## Conventions
 
-Jalankan kedua typecheck di atas. Kode saat ini lolos dua-duanya. Yang belum
-pernah diuji end-to-end: tampilan visual editor dan panggilan API live (butuh
-browser + key asli). Kalau nyentuh area itu, uji manual di `npm run dev`.
+- UI text, comments, and script-writing prompts: English.
+- CSS in `app/globals.css` uses CSS variables + semantic class names (not
+  Tailwind utilities). Stay consistent with that.
+- Clip color on the timeline = INFORMATION (clip source), not decoration.
+  See `lib/palette.ts`.
+- Ken Burns (`lib/kenburns.ts`) is shared between the preview and Remotion.
+  If you change it, check both so the render matches the preview.
+
+## Before saying "done"
+
+Run both typechecks above AND `pnpm exec next build --no-lint` (the build
+catches module-resolution errors that `tsc` misses). The code currently
+passes all three. Not yet tested end-to-end: the editor's visual look, the
+Minimax + forced-alignment path, AI video generation, and any live API call
+(needs a browser + real keys). If you touch that area, test manually with
+`pnpm run dev`.

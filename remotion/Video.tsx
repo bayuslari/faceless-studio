@@ -70,7 +70,9 @@ export const Video: React.FC<{ edl: ProjectEDL }> = ({ edl }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
-      {edl.audioBase64 && <Audio src={`data:audio/mpeg;base64,${edl.audioBase64}`} />}
+      {edl.audioBase64 && (
+        <Audio src={`data:${edl.mimeType ?? 'audio/mpeg'};base64,${edl.audioBase64}`} />
+      )}
       {edl.clips.map((c, i) => {
         if (!c.clip) return null;
         const from = Math.round(c.startSec * fps);

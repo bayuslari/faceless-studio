@@ -415,6 +415,9 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .footage-cell {
   position: relative;
@@ -425,7 +428,8 @@ button {
   padding: 0;
   background: #000;
 }
-.footage-cell img {
+.footage-cell img,
+.footage-cell video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -500,7 +504,160 @@ button {
   }
 }
 
+/* ---------- Mode tabs + paste script (landing) ---------- */
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  width: fit-content;
+}
+.mode-tabs button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+}
+.mode-tabs button.on {
+  background: var(--accent);
+  color: #06231f;
+  font-weight: 650;
+}
+.mode-tabs button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.paste-box textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.paste-box textarea:focus {
+  outline: none;
+  border-color: var(--accent-dim);
+}
+.voice-upload {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+.voice-upload label {
+  flex-shrink: 0;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.voice-upload label.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.voice-upload input[type='file'] {
+  display: none;
+}
+.voice-upload-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  flex: 1;
+  min-width: 180px;
+}
+.voice-upload-note strong {
+  color: inherit;
+  font-weight: 650;
+}
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0 0 0 6px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.paste-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.paste-info {
+  font-size: 13px;
+  color: var(--muted);
+  flex: 1;
+  min-width: 200px;
+}
+.paste-info strong {
+  color: inherit;
+  font-weight: 650;
+}
+.paste-bad {
+  color: #f0806a;
+}
+.paste-warn {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e0b464;
+}
+.paste-warn code {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.paste-foot > button {
+  background: var(--accent);
+  color: #06231f;
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 20px;
+  font-weight: 650;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.paste-foot > button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* ---------- Provider switches + draft (landing) ---------- */
+.prov-hint {
+  flex-basis: 260px;
+  flex-grow: 1;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e0b464;
+  margin-top: 2px;
+}
 .providers {
   display: flex;
   gap: 22px;
@@ -510,6 +667,7 @@ button {
 .prov-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .prov-group > span {
@@ -554,8 +712,27 @@ button {
   font-weight: 650;
   font-size: 13px;
 }
+.draft-list {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.draft-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft-delete {
+  background: transparent !important;
+  color: var(--muted) !important;
+  padding: 4px 8px !important;
+  font-size: 15px !important;
+  line-height: 1;
+}
+.draft-delete:hover {
+  color: #ff6b6b !important;
+}
 
-/* ---------- AI image box (inspector) ---------- */
+/* ---------- AI generation box (inspector) ---------- */
 .ai-box {
   display: flex;
   flex-direction: column;
@@ -572,7 +749,39 @@ button {
   font-family: inherit;
   outline: none;
 }
+.ai-provider-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-provider-row > span {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.ai-provider-row button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.ai-provider-row button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ai-provider-row button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ai-actions {
+  display: flex;
+  gap: 8px;
+}
 .ai-gen {
+  flex: 1;
   background: linear-gradient(135deg, #f5a524, #f47b24);
   color: #241400;
   border: 0;
@@ -580,6 +789,10 @@ button {
   padding: 9px 12px;
   font-weight: 650;
   font-size: 13px;
+}
+.ai-gen-video {
+  background: linear-gradient(135deg, #a78bfa, #7c5cf5);
+  color: #1a1233;
 }
 .ai-gen:disabled {
   opacity: 0.6;

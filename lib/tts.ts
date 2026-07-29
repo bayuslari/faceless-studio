@@ -22,7 +22,7 @@ function parseWordBoundaries(items: any[]): WordBoundary[] {
 
 export async function synthesize(
   text: string,
-  voice = 'id-ID-ArdiNeural',
+  voice = 'en-US-AndrewNeural',
   rate = '-4%',
 ): Promise<TtsResult> {
   const tts = new MsEdgeTTS();
@@ -38,7 +38,7 @@ export async function synthesize(
         const obj = JSON.parse(chunk.toString());
         if (Array.isArray(obj?.Metadata)) rawMeta.push(...obj.Metadata);
       } catch {
-        /* abaikan chunk non-JSON */
+        /* ignore non-JSON chunks */
       }
     });
   }
@@ -55,6 +55,7 @@ export async function synthesize(
   const durationSec = words.length ? words[words.length - 1].endSec : 0;
   return {
     audioBase64: Buffer.concat(chunks).toString('base64'),
+    mimeType: 'audio/mpeg',
     words,
     durationSec,
   };

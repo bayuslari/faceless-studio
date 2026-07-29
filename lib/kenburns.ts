@@ -4,17 +4,17 @@ const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 
 export interface Transform {
   scale: number;
-  x: number; // persen
-  y: number; // persen
+  x: number; // percent
+  y: number; // percent
 }
 
 /**
- * Hitung transform Ken Burns pada progress 0..1 (awal..akhir segmen).
- * Saat panning, scale ditahan >1 supaya tepi media tidak pernah terlihat.
+ * Compute the Ken Burns transform at progress 0..1 (start..end of segment).
+ * While panning, scale is held above 1 so the media's edge is never visible.
  */
 export function kenBurns(preset: KenBurns, progress: number): Transform {
   const p = clamp(progress);
-  const PAN = 5; // persen geser
+  const PAN = 5; // percent shift
   switch (preset) {
     case 'zoom-in':
       return { scale: 1.06 + 0.12 * p, x: 0, y: 0 };
@@ -48,7 +48,7 @@ export const KEN_BURNS_PRESETS: KenBurns[] = [
   'none',
 ];
 
-/** Default gerakan berdasar tipe visual. */
+/** Default motion based on visual type. */
 export function defaultKenBurns(type: string): KenBurns {
   if (type === 'image' || type === 'motion_graphic') return 'zoom-in';
   return 'zoom-in';

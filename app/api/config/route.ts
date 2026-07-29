@@ -3,7 +3,7 @@ import type { AvailableProviders } from '@/lib/types';
 
 export const runtime = 'nodejs';
 
-// Kembalikan provider mana yang tersedia — TIDAK pernah mengembalikan nilai key.
+// Return which providers are available — NEVER return the key values themselves.
 export async function GET() {
   const providers: AvailableProviders = {
     claude: !!process.env.ANTHROPIC_API_KEY,

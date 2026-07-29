@@ -1,14 +1,44 @@
 import type { WordBoundary, VideoScript, CaptionCue } from './types.js';
 
 /**
- * Kelompokkan kata jadi cue caption pendek (seperti subtitle).
- * Batas cue: jumlah kata maksimum, durasi maksimum, atau jeda antar-kata
- * yang panjang (indikasi pergantian kalimat) — TIDAK bergantung tanda baca,
- * karena Edge TTS sering tidak menyertakannya di token kata.
+ * Some TTS engines (Edge, and forced alignment on a plain transcript) return
+ * word boundaries with punctuation stripped, which makes captions read as
+ * one long run-on line. Re-attach it by matching each returned word against
+ * the original (punctuated) script text in order — tolerant of small drift
+ * so one missed match doesn't cascade.
  */
-export function groupCues(words: WordBoundary[], maxWords = 7, maxSeconds = 3): CaptionCue[] {
+export function reattachPunctuation(words: WordBoundary[], sourceText: string): WordBoundary[] {
+  const tokens = sourceText.split(/\s+/).filter(Boolean);
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  let ti = 0;
+  return words.map((w) => {
+    const target = norm(w.text);
+    if (!target) return w;
+    for (let j = ti; j < Math.min(tokens.length, ti + 6); j++) {
+      if (norm(tokens[j]) === target) {
+        ti = j + 1;
+        return tokens[j] === w.text ? w : { ...w, text: tokens[j] };
+      }
+    }
+    return w;
+  });
+}
+
+/**
+ * Group words into short subtitle-like caption cues. Cut points: a maximum
+ * word count, a maximum duration, a long gap between words, a sentence
+ * ender, OR a scene `boundary` — so a caption never lags behind a visual
+ * that has already cut to the next segment.
+ */
+export function groupCues(
+  words: WordBoundary[],
+  maxWords = 7,
+  maxSeconds = 3,
+  boundaries: number[] = [],
+): CaptionCue[] {
   const cues: CaptionCue[] = [];
   let bucket: WordBoundary[] = [];
+  let boundaryIdx = 0;
   const flush = () => {
     if (!bucket.length) return;
     cues.push({
@@ -22,6 +52,10 @@ export function groupCues(words: WordBoundary[], maxWords = 7, maxSeconds = 3): 
     bucket = [];
   };
   for (const w of words) {
+    while (boundaryIdx < boundaries.length && w.startSec >= boundaries[boundaryIdx]) {
+      flush();
+      boundaryIdx++;
+    }
     if (bucket.length) {
       const prev = bucket[bucket.length - 1];
       const spanned = w.endSec - bucket[0].startSec;
@@ -35,39 +69,54 @@ export function groupCues(words: WordBoundary[], maxWords = 7, maxSeconds = 3): 
   return cues;
 }
 
-/** Jumlah kata dalam sepotong teks (dipakai untuk memetakan segmen ke waktu). */
+/** Word count of a piece of text (used to map segments to time). */
 function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
+export type BlockKind = 'hook' | 'segment' | 'outro';
+
+export interface BlockRange {
+  startSec: number;
+  endSec: number;
+  kind: BlockKind;
+}
+
 /**
- * Petakan tiap bagian naskah (hook, tiap segment, outro) ke rentang waktu di
- * voiceover, dengan menghitung kata dan menjumlahkan boundary secara berurutan.
- * Mengembalikan rentang [startSec, endSec] untuk tiap SEGMENT (bukan hook/outro).
+ * Map every part of the script (hook, each segment, outro) to a time range
+ * in the voiceover, by counting words and summing boundaries in order.
+ * Blocks with no narration (an empty hook or outro) are skipped entirely.
  */
+export function fullTimeRanges(script: VideoScript, words: WordBoundary[]): BlockRange[] {
+  // block order matches fullNarration: hook, segments..., outro
+  const blocks: { text: string; kind: BlockKind }[] = [
+    { text: script.hook, kind: 'hook' },
+    ...script.segments.map((s) => ({ text: s.narration, kind: 'segment' as const })),
+    { text: script.outro, kind: 'outro' },
+  ];
+
+  const ranges: BlockRange[] = [];
+  let wordIdx = 0;
+  for (const b of blocks) {
+    const n = wordCount(b.text);
+    if (n > 0) {
+      const first = words[wordIdx];
+      const last = words[Math.min(wordIdx + n - 1, words.length - 1)];
+      ranges.push({ startSec: first?.startSec ?? 0, endSec: last?.endSec ?? first?.startSec ?? 0, kind: b.kind });
+    }
+    wordIdx += n;
+  }
+  return ranges;
+}
+
+/** Same as `fullTimeRanges`, but only the SEGMENT blocks (not hook/outro). */
 export function segmentTimeRanges(
   script: VideoScript,
   words: WordBoundary[],
 ): { startSec: number; endSec: number }[] {
-  // urutan blok teks sesuai fullNarration: hook, segments..., outro
-  const blocks = [script.hook, ...script.segments.map((s) => s.narration), script.outro];
-  const counts = blocks.map(wordCount);
-
-  const ranges: { startSec: number; endSec: number }[] = [];
-  let wordIdx = 0;
-  blocks.forEach((_, blockIdx) => {
-    const n = counts[blockIdx];
-    const first = words[wordIdx];
-    const last = words[Math.min(wordIdx + n - 1, words.length - 1)];
-    const startSec = first?.startSec ?? 0;
-    const endSec = last?.endSec ?? startSec;
-    // hanya simpan blok yang merupakan segment (bukan index 0 = hook, bukan terakhir = outro)
-    if (blockIdx >= 1 && blockIdx <= script.segments.length) {
-      ranges.push({ startSec, endSec });
-    }
-    wordIdx += n;
-  });
-  return ranges;
+  return fullTimeRanges(script, words)
+    .filter((r) => r.kind === 'segment')
+    .map(({ startSec, endSec }) => ({ startSec, endSec }));
 }
 
 function fmt(sec: number): string {
@@ -80,14 +129,14 @@ function fmt(sec: number): string {
   return `${p(h)}:${p(m)}:${p(s)},${p(milli, 3)}`;
 }
 
-/** Render cue caption (mungkin sudah diedit user) jadi string SRT. */
+/** Render caption cues (possibly user-edited) as an SRT string. */
 export function cuesToSrt(cues: CaptionCue[]): string {
   return cues
     .map((c, i) => `${i + 1}\n${fmt(c.startSec)} --> ${fmt(c.endSec)}\n${c.text}\n`)
     .join('\n');
 }
 
-/** Bangun SRT langsung dari word boundaries (jalur cepat tanpa edit). */
+/** Build an SRT straight from word boundaries (fast path, no editing). */
 export function buildSrt(words: WordBoundary[]): string {
   return cuesToSrt(groupCues(words));
 }

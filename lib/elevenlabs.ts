@@ -1,9 +1,9 @@
-import type { TtsResult, WordBoundary } from './types.js';
+import type { TtsResult, VoiceModel, WordBoundary } from './types.js';
 
 const DEFAULT_VOICE = process.env.ELEVENLABS_VOICE_ID ?? 'JBFqnCBsd6RMkjVDRZzb';
-const MODEL = process.env.ELEVENLABS_MODEL ?? 'eleven_multilingual_v2';
+const DEFAULT_MODEL = (process.env.ELEVENLABS_MODEL ?? 'eleven_flash_v2_5') as VoiceModel;
 
-/** Gabungkan timing per-karakter dari ElevenLabs jadi timing per-kata. */
+/** Merge ElevenLabs per-character timing into per-word timing. */
 function charsToWords(
   chars: string[],
   starts: number[],
@@ -31,16 +31,17 @@ function charsToWords(
 export async function synthesizeElevenLabs(
   text: string,
   voiceId = DEFAULT_VOICE,
+  model: VoiceModel = DEFAULT_MODEL,
 ): Promise<TtsResult> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
-  if (!apiKey) throw new Error('ELEVENLABS_API_KEY belum di-set di .env.local');
+  if (!apiKey) throw new Error('ELEVENLABS_API_KEY is not set in .env.local');
 
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/with-timestamps`,
     {
       method: 'POST',
       headers: { 'xi-api-key': apiKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, model_id: MODEL, output_format: 'mp3_44100_128' }),
+      body: JSON.stringify({ text, model_id: model, output_format: 'mp3_44100_128' }),
     },
   );
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${await res.text()}`);
@@ -53,5 +54,5 @@ export async function synthesizeElevenLabs(
     a.character_end_times_seconds ?? [],
   );
   const durationSec = words.length ? words[words.length - 1].endSec : 0;
-  return { audioBase64: data.audio_base64 ?? '', words, durationSec };
+  return { audioBase64: data.audio_base64 ?? '', mimeType: 'audio/mpeg', words, durationSec };
 }

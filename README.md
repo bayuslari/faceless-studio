@@ -1,67 +1,81 @@
 # Faceless Studio
 
-Web app: dari satu topik → naskah → voiceover → footage gratis → editor timeline
-(trim + Ken Burns pan/zoom) → export MP4.
+Web app: from one topic → script → voiceover → free footage → editor
+timeline (trim + Ken Burns pan/zoom) → export MP4.
 
-Next.js (App Router) + TypeScript. Semua langkah AI berjalan di server route.
+Next.js (App Router) + TypeScript. Every AI step runs in a server route.
 
-## Yang dipakai (semua free tier)
-- **Naskah**: OpenRouter (`:free`, OpenAI-compatible)
-- **Voiceover + timing kata**: Microsoft Edge TTS (gratis, no key, suara Indonesia)
-- **Footage**: Pexels + Pixabay (gratis, butuh API key masing-masing)
-- **Export MP4**: Remotion (render dari EDL)
+## What it uses (all with a free tier)
+- **Script**: OpenRouter (`:free`, OpenAI-compatible) or Claude
+- **Voiceover + word timing**: Microsoft Edge TTS (free, no key), or
+  ElevenLabs / Minimax (via Replicate) for premium voices
+- **Footage**: Pexels + Pixabay (free, each needs its own API key)
+- **AI image/video**: Replicate, for scenes stock footage doesn't have
+- **Export MP4**: Remotion (renders from the EDL)
 
 ## Setup
 ```bash
-npm install
+pnpm install
 cp .env.example .env.local
-# isi minimal: OPENROUTER_API_KEY, lalu PEXELS_API_KEY dan/atau PIXABAY_API_KEY
-npm run dev
+# fill in at least: OPENROUTER_API_KEY, then PEXELS_API_KEY and/or PIXABAY_API_KEY
+pnpm run dev
 ```
-Buka http://localhost:3000, ketik topik, klik Bikin.
+Open http://localhost:3000, type a topic, click Create.
 
-Ambil key gratis:
+Get free keys:
 - OpenRouter: https://openrouter.ai/keys
 - Pexels: https://www.pexels.com/api/
 - Pixabay: https://pixabay.com/api/docs/
 
-## Alur di app
-1. Ketik topik → app menulis naskah, membacakannya, lalu menarik footage per adegan.
-2. Masuk editor: preview di kiri, timeline berwarna per tipe klip di bawah, inspector di kanan.
-3. Klik segmen di timeline untuk memilih. Di inspector: ganti footage, atur trim,
-   pilih gerakan (zoom in/out, pan). Preview mengikuti voiceover sebagai patokan waktu.
-4. Tombol atas: unduh SRT, unduh voiceover, atau **Export EDL** (`project.json`).
+## App flow
+1. Type a topic → the app writes the script, reads it aloud, then pulls
+   footage per scene. Or paste a script you already wrote (see
+   `prompts/script.md`), with or without your own voiceover audio.
+2. Enter the editor: preview on the left, timeline colored by clip type
+   below it, inspector on the right.
+3. Click a segment in the timeline to select it. In the inspector: swap
+   footage, adjust trim, pick a motion preset (zoom in/out, pan), or
+   generate an AI image/video. Preview follows the voiceover as its clock.
+4. Top buttons: download SRT, download the voiceover, or **Export EDL**
+   (`project.json`).
 
-Warna klip di timeline = sumbernya: biru stock, amber AI video, violet gambar, pink data.
+Clip color on the timeline = its source: blue stock, amber AI video, violet
+image, pink data.
 
-## Export ke MP4
-Editor mengekspor `project.json` (EDL: audio + daftar klip + trim + gerakan).
-Render dengan Remotion:
+## Export to MP4
+The editor exports `project.json` (EDL: audio + clip list + trim + motion).
+Render it with Remotion:
 ```bash
-# taruh project.json di root, lalu:
-npm run render
-# hasil: out/video.mp4  (1920x1080, 30fps)
+# put project.json in the repo root, then:
+pnpm run render
+# output: out/video.mp4  (1920x1080, 30fps)
 ```
-Komposisi Remotion (`remotion/Video.tsx`) memakai helper Ken Burns yang sama dengan
-preview, jadi hasil render sama dengan yang kamu lihat di editor.
+The Remotion composition (`remotion/Video.tsx`) uses the same Ken Burns
+helper as the preview, so the render matches what you see in the editor.
 
-> Catatan lisensi: Remotion gratis untuk individu dan perusahaan kecil. Cek
-> https://remotion.dev/license kalau dipakai di perusahaan besar.
+> License note: Remotion is free for individuals and small companies. Check
+> https://remotion.dev/license if used at a larger company.
 
-## Catatan
-- Slug model free OpenRouter sering dirotasi. App pasang fallback `openrouter/free`
-  otomatis; kalau perlu, ganti `OPENROUTER_MODEL` di `.env.local`.
-- Free tier: OpenRouter ~50 request/hari, Pexels 200/jam, Pixabay 100/menit. Cukup
-  untuk beberapa video per hari.
-- Attribution: Pexels & Pixabay tidak mewajibkan, tapi mencantumkan kreator itu sopan.
-  Link kreator ada di inspector tiap klip.
-- Struktur: `lib/` logika inti, `app/api/` route server, `components/` UI editor,
-  `remotion/` komposisi render.
+## Notes
+- The OpenRouter free model slug rotates often. The app auto-falls back to
+  `openrouter/free`; change `OPENROUTER_MODEL` in `.env.local` if needed.
+- Free tiers: OpenRouter ~50 requests/day, Pexels 200/hour, Pixabay
+  100/minute. Enough for a few videos a day.
+- Attribution: Pexels & Pixabay don't require it, but crediting the creator
+  is good form. Creator links are in the inspector for each clip.
+- Minimax and uploaded voiceovers need `ELEVENLABS_API_KEY` too — not for
+  the voice itself, but for forced alignment (per-word timing patched onto
+  audio that doesn't have its own).
+- Structure: `lib/` core logic, `app/api/` server routes, `components/`
+  editor UI, `remotion/` render composition.
 ```
 faceless-studio/
-  app/           layout, page, globals.css, api/{generate,tts,footage}
+  app/           layout, page, globals.css, api/{generate,tts,align,footage,image,video}
   components/    Editor.tsx, Inspector.tsx
   hooks/         useProject.ts
-  lib/           openrouter, tts, footage, timing, kenburns, util, palette, types
-  remotion/      index, Root, Video   (export MP4)
+  lib/           openrouter, anthropic, tts, elevenlabs, minimax-tts, align,
+                 footage, replicate, timing, kenburns, util, palette,
+                 script-import, audio, draft, types
+  remotion/      index, Root, Video   (MP4 export)
+  prompts/       script.md            (manual script-writing prompt)
 ```

@@ -14,7 +14,7 @@ export async function POST(req: Request) {
       provider?: ScriptProvider;
     };
     if (!topic?.trim()) {
-      return NextResponse.json({ error: 'Topik kosong.' }, { status: 400 });
+      return NextResponse.json({ error: 'Empty topic.' }, { status: 400 });
     }
     const script =
       provider === 'claude'
@@ -22,6 +22,6 @@ export async function POST(req: Request) {
         : await generateScript(topic, targetWords ?? 1500);
     return NextResponse.json({ script });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message ?? 'Gagal generate naskah.' }, { status: 500 });
+    return NextResponse.json({ error: err?.message ?? 'Failed to generate script.' }, { status: 500 });
   }
 }

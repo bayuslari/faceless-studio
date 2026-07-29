@@ -4,7 +4,14 @@ import type { ProjectEDL } from '../lib/types';
 
 const FPS = 30;
 
-const empty: ProjectEDL = { title: '', audioBase64: '', durationSec: 10, clips: [], cues: [] };
+const empty: ProjectEDL = {
+  title: '',
+  audioBase64: '',
+  mimeType: 'audio/mpeg',
+  durationSec: 10,
+  clips: [],
+  cues: [],
+};
 
 export const Root: React.FC = () => {
   return (

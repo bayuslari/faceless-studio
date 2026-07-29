@@ -9,19 +9,19 @@ export function timecode(sec: number): string {
   return `${p(m)}:${p(s)}.${p(cs)}`;
 }
 
-/** Kalimat yang sedang dibacakan pada waktu t (untuk overlay caption). */
+/** The sentence being read aloud at time t (for a caption overlay). */
 export function activeCaption(words: WordBoundary[], t: number): string {
   if (!words.length) return '';
   let idx = words.findIndex((w) => t >= w.startSec && t <= w.endSec);
   if (idx === -1) {
-    // ambil kata terdekat sebelum t
+    // take the nearest word before t
     for (let i = 0; i < words.length; i++) {
       if (words[i].startSec <= t) idx = i;
       else break;
     }
   }
   if (idx === -1) idx = 0;
-  // luaskan ke batas kalimat
+  // expand to sentence boundaries
   let start = idx;
   while (start > 0 && !/[.!?]$/.test(words[start - 1].text)) start--;
   let end = idx;

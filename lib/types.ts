@@ -14,27 +14,29 @@ export interface VideoScript {
   outro: string;
 }
 
-/** Satu kata dengan timing dari TTS (detik). */
+/** One word with its TTS timing (seconds). */
 export interface WordBoundary {
   text: string;
   startSec: number;
   endSec: number;
 }
 
-/** Hasil TTS yang dikirim ke client. */
+/** TTS result sent to the client. */
 export interface TtsResult {
-  audioBase64: string; // mp3
+  audioBase64: string;
+  /** Audio MIME type — Edge/ElevenLabs/Minimax are mp3, uploads can be wav/m4a/etc. */
+  mimeType: string;
   words: WordBoundary[];
   durationSec: number;
 }
 
-/** Klip footage yang sudah dinormalisasi dari Pexels/Pixabay/AI. */
+/** Footage clip normalized from Pexels/Pixabay/AI. */
 export interface FootageClip {
   id: string;
   source: 'pexels' | 'pixabay' | 'ai';
   kind: 'video' | 'image';
   thumb: string;
-  videoUrl: string; // untuk kind 'image', ini URL gambarnya
+  videoUrl: string; // for kind 'image', this is the image URL
   width: number;
   height: number;
   durationSec: number;
@@ -42,14 +44,14 @@ export interface FootageClip {
   pageUrl: string;
 }
 
-/** Satu baris caption dengan waktu tampilnya. */
+/** One caption line with its on-screen time range. */
 export interface CaptionCue {
   startSec: number;
   endSec: number;
   text: string;
 }
 
-/** Preset gerakan Ken Burns. */
+/** Ken Burns motion preset. */
 export type KenBurns =
   | 'none'
   | 'zoom-in'
@@ -59,29 +61,42 @@ export type KenBurns =
   | 'pan-up'
   | 'pan-down';
 
-/** Keputusan edit per segmen (Edit Decision List). */
+/** Edit decision for one segment (Edit Decision List). */
 export interface EditClip {
   segmentIndex: number;
-  startSec: number; // posisi di timeline voiceover
+  startSec: number; // position on the voiceover timeline
   endSec: number;
-  clip: FootageClip | null; // media yang dipilih
-  trimStartSec: number; // in-point di dalam source video
+  clip: FootageClip | null; // chosen media
+  trimStartSec: number; // in-point inside the source video
   kenBurns: KenBurns;
 }
 
-/** Seluruh state proyek yang bisa di-serialize (untuk export Remotion). */
+/** Whole serializable project state (for Remotion export). */
 export interface ProjectEDL {
   title: string;
   audioBase64: string;
+  mimeType: string;
   durationSec: number;
   clips: EditClip[];
   cues: CaptionCue[];
 }
 
 export type ScriptProvider = 'free' | 'claude';
-export type VoiceProvider = 'edge' | 'elevenlabs';
 
-/** Provider mana yang tersedia (key-nya terpasang di server). */
+/**
+ * `upload` isn't a synthesizer: the user brings their own audio file and its
+ * timing comes from forced alignment. See `lib/align.ts`.
+ */
+export type VoiceProvider = 'edge' | 'elevenlabs' | 'minimax' | 'upload';
+
+/**
+ * ElevenLabs model. Flash = 0.5 credit/character (~$0.05 per 1,000 characters);
+ * v3 and multilingual v2 = 1 credit/character (~$0.10). All three support
+ * the `with-timestamps` endpoint we rely on.
+ */
+export type VoiceModel = 'eleven_flash_v2_5' | 'eleven_multilingual_v2' | 'eleven_v3';
+
+/** Which providers are available (their key is set on the server). */
 export interface AvailableProviders {
   claude: boolean;
   elevenlabs: boolean;

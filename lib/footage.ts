@@ -1,6 +1,6 @@
 import type { FootageClip } from './types.js';
 
-/** Pilih file video Pexels dengan lebar mendekati ~1280 (cukup untuk 1080p timeline). */
+/** Pick the Pexels video file whose width is closest to ~1280 (enough for a 1080p timeline). */
 function pickPexelsFile(files: any[]): any | null {
   if (!files?.length) return null;
   const sorted = [...files].sort(
@@ -60,8 +60,8 @@ async function searchPixabay(query: string, perPage: number): Promise<FootageCli
   });
 }
 
-/** Cari di kedua sumber lalu gabungkan (Pexels dulu, biasanya kualitas lebih rapi). */
-export async function searchFootage(keywords: string[], perPage = 4): Promise<FootageClip[]> {
+/** Search both sources and merge results (Pexels first — usually cleaner quality). */
+export async function searchFootage(keywords: string[], perPage = 8): Promise<FootageClip[]> {
   const query = keywords.join(' ').trim() || 'abstract background';
   const [pexels, pixabay] = await Promise.all([
     searchPexels(query, perPage).catch(() => []),

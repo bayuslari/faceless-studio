@@ -7,12 +7,12 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
   title: 'Faceless Studio',
-  description: 'Dari topik ke timeline: naskah, voiceover, footage, dan editor dalam satu tempat.',
+  description: 'From topic to timeline: script, voiceover, footage, and editor in one place.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

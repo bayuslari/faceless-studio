@@ -3,10 +3,10 @@ import type { VideoScript } from './types.js';
 const MODEL = process.env.OPENROUTER_MODEL ?? 'openai/gpt-oss-20b:free';
 const FALLBACK = 'openrouter/free';
 
-const SYSTEM = `Kamu penulis naskah channel YouTube faceless berformat "kamu harus tau" berbahasa Indonesia.
-Gaya: percakapan, hangat, hook kuat di 5 detik pertama, tanpa kalimat pembuka basi.
+const SYSTEM = `You write scripts for a faceless "you need to know this" YouTube channel, in English.
+Style: conversational, warm, a strong hook in the first 5 seconds, no stale opening lines.
 
-Balas HANYA dengan objek JSON valid (tanpa teks lain, tanpa markdown fence):
+Reply with ONLY a valid JSON object (no other text, no markdown fence):
 {
   "title": string,
   "hook": string,
@@ -16,12 +16,14 @@ Balas HANYA dengan objek JSON valid (tanpa teks lain, tanpa markdown fence):
   "outro": string
 }
 
-Aturan "type" (untuk menekan biaya produksi):
-- "stock": visual umum yang gampang dicari di footage gratis. PAKAI SEBANYAK MUNGKIN.
-- "ai_video": HANYA visual spesifik/imajinatif yang mustahil dari stock. Maksimal 6.
-- "image": foto/ilustrasi diam untuk efek pan-zoom.
-- "motion_graphic": untuk angka, statistik, atau perbandingan data.
-"keywords": 2-4 kata kunci bahasa Inggris untuk cari stock, contoh ["deep ocean","bioluminescence"].`;
+Segments must be SHORT: each one is about 20-25 words (roughly 8-10 seconds read aloud), 1 sentence, one single visual beat. A 1,500-word script should end up with 60-70 segments, not 10-16. Never merge two different visual ideas into one segment.
+
+"type" rules (to keep production cost down):
+- "stock": generic visual, easy to find in free footage. USE AS MUCH AS POSSIBLE.
+- "ai_video": ONLY specific/imaginative visuals impossible to get from stock. Max 6.
+- "image": a still photo/illustration for a pan-zoom effect.
+- "motion_graphic": for numbers, statistics, or data comparisons.
+"keywords": exactly 3-4 English keywords for stock search, each a specific concrete noun/adjective, e.g. ["deep ocean","bioluminescence","diver","dark water"]. Never a single vague word.`;
 
 function extractJson(raw: string): string {
   let s = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
@@ -33,12 +35,12 @@ function extractJson(raw: string): string {
 
 export async function generateScript(topic: string, targetWords = 1500): Promise<VideoScript> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY belum di-set di .env.local');
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set in .env.local');
 
-  const prompt = `Topik: "${topic}".
-Buat naskah utuh sekitar ${targetWords} kata total (hook + semua narration + outro).
-Pecah isi jadi 10-16 segment, tiap segment 1-3 kalimat yang mengalir natural saat dibacakan.
-Outro wajib ajak subscribe dan pancing komentar.`;
+  const prompt = `Topic: "${topic}".
+Write a full script of about ${targetWords} words total (hook + all narration + outro).
+Break it into many short segments (~20-25 words / one sentence each, see system rules above) — that's roughly ${Math.round(targetWords / 22)} segments for this length.
+The outro must ask viewers to subscribe and prompt a comment.`;
 
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
@@ -56,13 +58,15 @@ Outro wajib ajak subscribe dan pancing komentar.`;
       ],
       response_format: { type: 'json_object' },
       temperature: 0.9,
+      // ~40-60 short segments needs more room than a free model's default cap
+      max_tokens: 6000,
     }),
   });
 
   if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${await res.text()}`);
   const data: any = await res.json();
   const content: string = data?.choices?.[0]?.message?.content ?? '';
-  if (!content) throw new Error('OpenRouter: respons kosong (cek slug model / rate limit)');
+  if (!content) throw new Error('OpenRouter: empty response (check the model slug / rate limit)');
   return JSON.parse(extractJson(content)) as VideoScript;
 }
 
