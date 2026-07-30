@@ -1,14 +1,24 @@
 import type { TtsResult } from './types.js';
 // no extension: these are runtime imports, unlike the type-only import above
-import { pcmToWav, pcmDurationSec } from './audio';
+import { pcmToWav, pcmDurationSec, parseWav } from './audio';
 import { alignWords } from './align';
 import { runPrediction } from './replicate';
+import { stripMinimaxTags } from './minimax-tags';
+import { chunkBlocks } from './minimax-chunk';
+import { synthesizeMinimaxNative } from './minimax-native';
 
 const MODEL = process.env.REPLICATE_VOICE_MODEL ?? 'minimax/speech-2.8-turbo';
 const DEFAULT_VOICE = process.env.MINIMAX_VOICE_ID ?? 'Wise_Woman';
 const SAMPLE_RATE = 24_000;
-// Minimax caps a single request at 5,000 characters; stay well under that.
-const MAX_CHARS_PER_CALL = 4_500;
+
+// Schema defaults (speed 1, volume 1, pitch 0, emotion 'auto') — same values
+// shown in the Replicate playground's "Settings" panel. Overridable via env
+// since voice pacing/loudness preference is per-project.
+const SPEED = Number(process.env.MINIMAX_SPEED ?? 1);
+const VOLUME = Number(process.env.MINIMAX_VOLUME ?? 1);
+const PITCH = Number(process.env.MINIMAX_PITCH ?? 0);
+// auto | neutral | happy | sad | angry | fearful | disgusted | surprised | calm | fluent
+const EMOTION = process.env.MINIMAX_EMOTION ?? 'auto';
 
 /** Normalize a Replicate output (string | string[] | {url}) into one URL. */
 function pickUrl(out: any): string | null {
@@ -21,60 +31,30 @@ function pickUrl(out: any): string | null {
 }
 
 /**
- * Greedily pack narration blocks (hook, each segment, outro) into groups that
- * stay under Minimax's per-request character cap, without splitting a block
- * mid-sentence. If a single block is somehow still too long, it's split on
- * sentence boundaries as a last resort.
- */
-function chunkBlocks(blocks: string[], maxChars = MAX_CHARS_PER_CALL): string[] {
-  const pieces: string[] = [];
-  for (const block of blocks) {
-    if (block.length <= maxChars) {
-      pieces.push(block);
-      continue;
-    }
-    let rest = block;
-    while (rest.length > maxChars) {
-      const cut = rest.lastIndexOf('. ', maxChars);
-      const at = cut > maxChars * 0.5 ? cut + 1 : maxChars;
-      pieces.push(rest.slice(0, at).trim());
-      rest = rest.slice(at).trim();
-    }
-    if (rest) pieces.push(rest);
-  }
-
-  const chunks: string[] = [];
-  let current = '';
-  for (const piece of pieces) {
-    const next = current ? `${current} ${piece}` : piece;
-    if (next.length > maxChars && current) {
-      chunks.push(current);
-      current = piece;
-    } else {
-      current = next;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
-}
-
-/**
- * Minimax Speech 2.8 Turbo via Replicate. IMPORTANT: this returns raw PCM
- * with no word timing of its own, so timing comes from forced alignment —
- * same pattern as the upload-your-own-voiceover path. That also sidesteps
- * Minimax's undocumented-on-Replicate subtitle granularity entirely.
+ * Minimax Speech 2.8 Turbo. Prefers MiniMax's own API (real word-level
+ * timestamps, no ElevenLabs dependency) when MINIMAX_API_KEY is set;
+ * otherwise falls back to Replicate + ElevenLabs forced alignment (Replicate
+ * only returns audio, no timing of its own).
  *
- * Long scripts are split into multiple synthesis calls (Minimax caps a
- * single request at ~5,000 characters) and the resulting PCM is concatenated
- * before alignment runs once over the full audio.
+ * Long scripts are split into multiple synthesis calls either way (Minimax
+ * caps a single request's length) and the resulting audio is concatenated.
  */
 export async function synthesizeMinimax(text: string, voiceId = DEFAULT_VOICE): Promise<TtsResult> {
+  if (process.env.MINIMAX_API_KEY) return synthesizeMinimaxNative(text, voiceId);
   if (!process.env.REPLICATE_API_TOKEN) {
     throw new Error('REPLICATE_API_TOKEN is not set in .env.local');
   }
 
   const chunks = chunkBlocks(text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean));
   const pcmParts: Buffer[] = [];
+  // read from the model's own WAV header instead of assuming a byte layout —
+  // requesting raw `pcm` and guessing 16-bit/mono/24kHz previously produced
+  // static (wrong format entirely) and later a "slow/robotic" sound (right
+  // format, unverified sample rate/bit depth); asking for a real WAV
+  // container removes the guesswork on both counts.
+  let sampleRate = SAMPLE_RATE;
+  let channels = 1;
+  let bitsPerSample = 16;
 
   for (const chunk of chunks) {
     const output = await runPrediction(
@@ -83,10 +63,11 @@ export async function synthesizeMinimax(text: string, voiceId = DEFAULT_VOICE): 
         text: chunk,
         voice_id: voiceId,
         sample_rate: SAMPLE_RATE,
-        // the model's input field is `audio_format`, not `format` — sending
-        // the wrong key silently fell back to the model's mp3 default, which
-        // we then wrapped in a raw-PCM WAV header, producing static noise
-        audio_format: 'pcm',
+        audio_format: 'wav',
+        speed: SPEED,
+        volume: VOLUME,
+        pitch: PITCH,
+        emotion: EMOTION,
       },
       { pollTries: 80, pollIntervalMs: 1500 },
     );
@@ -94,14 +75,21 @@ export async function synthesizeMinimax(text: string, voiceId = DEFAULT_VOICE): 
     if (!url) throw new Error('Minimax did not return an audio URL.');
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Failed to download Minimax audio: ${res.status}`);
-    pcmParts.push(Buffer.from(await res.arrayBuffer()));
+    const parsed = parseWav(Buffer.from(await res.arrayBuffer()));
+    sampleRate = parsed.sampleRate;
+    channels = parsed.channels;
+    bitsPerSample = parsed.bitsPerSample;
+    pcmParts.push(parsed.data);
   }
 
   const pcm = Buffer.concat(pcmParts);
-  const durationSec = pcmDurationSec(pcm, SAMPLE_RATE);
-  const wav = pcmToWav(pcm, SAMPLE_RATE);
+  const durationSec = pcmDurationSec(pcm, sampleRate, channels, bitsPerSample);
+  const wav = pcmToWav(pcm, sampleRate, channels, bitsPerSample);
 
-  const words = await alignWords(wav, 'voiceover.wav', 'audio/wav', text);
+  // the raw text may contain MiniMax-only markup (<#0.5#> pauses, (breath)
+  // sound tags) — real audio, but not real spoken words, so align against
+  // the stripped transcript or forced alignment tries to match them as words
+  const words = await alignWords(wav, 'voiceover.wav', 'audio/wav', stripMinimaxTags(text));
 
   return {
     audioBase64: wav.toString('base64'),

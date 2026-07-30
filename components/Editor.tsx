@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { ProjectState } from '@/hooks/useProject';
 import type { EditClip, ProjectEDL } from '@/lib/types';
 import { kenBurns, toCss } from '@/lib/kenburns';
@@ -149,9 +150,9 @@ export default function Editor({
   return (
     <div className="editor">
       <header className="topbar">
-        <div className="brand">
+        <Link href="/" className="brand" title="Back to homepage">
           <span className="dot" /> Faceless Studio
-        </div>
+        </Link>
         <div className="title">{script?.title}</div>
         <div className="exports">
           <button onClick={() => download('captions.srt', cuesToSrt(cues))}>SRT</button>

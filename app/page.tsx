@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useProject, type Phase } from '@/hooks/useProject';
-import Editor from '@/components/Editor';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { Phase } from '@/hooks/useProject';
+import { useProjectContext } from '@/hooks/ProjectContext';
 import { parseScriptInput } from '@/lib/script-import';
 import type {
   AvailableProviders,
@@ -26,6 +27,7 @@ const EMPTY: AvailableProviders = {
   replicate: false,
   pexels: false,
   pixabay: false,
+  minimaxNative: false,
 };
 
 /** ElevenLabs model choices + price per 1,000 characters, for cost awareness. */
@@ -38,22 +40,9 @@ const VOICE_MODELS: { id: VoiceModel; label: string; note: string }[] = [
 type Mode = 'topic' | 'script';
 
 export default function Page() {
-  const {
-    state,
-    drafts,
-    run,
-    runFromScript,
-    runFromScriptAndAudio,
-    research,
-    generateImageFor,
-    generateVideoFor,
-    updateClip,
-    updateCue,
-    restore,
-    reset,
-    removeDraft,
-    saveNow,
-  } = useProject();
+  const router = useRouter();
+  const { state, drafts, run, runFromScript, runFromScriptAndAudio, restore, reset, removeDraft } =
+    useProjectContext();
   const [mode, setMode] = useState<Mode>('topic');
   const [topic, setTopic] = useState('');
   const [pasted, setPasted] = useState('');
@@ -70,7 +59,10 @@ export default function Page() {
       .then((p: AvailableProviders) => {
         setProviders(p);
         if (p.claude) setScriptProvider('claude'); // use Claude when available
-        if (p.elevenlabs) setVoiceProvider('elevenlabs');
+        // prefer Minimax when it's usable (own API key, or replicate +
+        // elevenlabs for alignment), otherwise plain ElevenLabs, then Edge
+        if (p.minimaxNative || (p.replicate && p.elevenlabs)) setVoiceProvider('minimax');
+        else if (p.elevenlabs) setVoiceProvider('elevenlabs');
       })
       .catch(() => {});
   }, []);
@@ -93,26 +85,20 @@ export default function Page() {
     }
   }, [mode, pasted]);
 
-  if (state.phase === 'ready') {
-    return (
-      <Editor
-        state={state}
-        replicateReady={providers.replicate}
-        updateClip={updateClip}
-        updateCue={updateCue}
-        onResearch={research}
-        onGenerateImage={generateImageFor}
-        onGenerateVideo={generateVideoFor}
-        onReset={reset}
-        onSaveDraft={saveNow}
-      />
-    );
-  }
+  // the editor lives on its own URL so the browser back/forward buttons work.
+  // Only forward on the *transition* into 'ready' (a run just finished) —
+  // otherwise navigating back here from the editor while a project is still
+  // 'ready' would just bounce straight back to /editor.
+  const prevPhase = useRef(state.phase);
+  useEffect(() => {
+    if (state.phase === 'ready' && prevPhase.current !== 'ready') router.push('/editor');
+    prevPhase.current = state.phase;
+  }, [state.phase, router]);
 
   const busy = state.phase === 'writing' || state.phase === 'voicing' || state.phase === 'gathering';
   const opts = { scriptProvider, voiceProvider, voiceModel };
   const steps: Phase[] = mode === 'script' ? ['voicing', 'gathering'] : ['writing', 'voicing', 'gathering'];
-  const minimaxReady = providers.replicate && providers.elevenlabs;
+  const minimaxReady = providers.minimaxNative || (providers.replicate && providers.elevenlabs);
 
   const start = () => {
     if (mode === 'topic') {
@@ -165,12 +151,19 @@ export default function Page() {
           and jump straight to voiceover.
         </p>
 
-        {drafts.length > 0 && state.phase === 'idle' && (
+        {drafts.length > 0 && !busy && (
           <div className="draft-banner draft-list">
             <span>Saved drafts:</span>
             {drafts.map((d) => (
               <span key={d.id} className="draft-item">
-                <button onClick={() => restore(d.id)}>{d.title}</button>
+                <button
+                  onClick={() => {
+                    restore(d.id);
+                    router.push('/editor');
+                  }}
+                >
+                  {d.title}
+                </button>
                 <button
                   className="draft-delete"
                   title="Delete this draft"
@@ -326,19 +319,28 @@ export default function Page() {
                 disabled={!minimaxReady}
                 onClick={() => setVoiceProvider('minimax')}
                 title={
-                  !providers.replicate
-                    ? 'Set REPLICATE_API_TOKEN first'
-                    : !providers.elevenlabs
-                      ? 'Minimax has no word timing of its own — needs ELEVENLABS_API_KEY for alignment'
-                      : 'Voice cloning + emotion control, ~$0.06/1,000 characters'
+                  minimaxReady
+                    ? 'Voice cloning + emotion control, ~$0.06/1,000 characters'
+                    : !providers.replicate
+                      ? 'Set MINIMAX_API_KEY, or REPLICATE_API_TOKEN + ELEVENLABS_API_KEY'
+                      : 'Minimax has no word timing of its own — needs MINIMAX_API_KEY or ELEVENLABS_API_KEY for alignment'
                 }
               >
                 Minimax
               </button>
-              {providers.replicate && !providers.elevenlabs && (
+              {providers.replicate && !providers.elevenlabs && !providers.minimaxNative && (
                 <span className="prov-hint">
-                  Minimax needs ELEVENLABS_API_KEY too — not for the voice, but to time-align
-                  its audio (it returns none on its own). A free ElevenLabs account is enough.
+                  Minimax needs either MINIMAX_API_KEY (native word timing, no ElevenLabs needed)
+                  or ELEVENLABS_API_KEY (to time-align Replicate's audio, which has no timing of
+                  its own).
+                </span>
+              )}
+              {voiceProvider === 'minimax' && mode === 'script' && (
+                <span className="prov-hint">
+                  Minimax tip: write pauses as <code>&lt;#0.5#&gt;</code> (seconds) and human
+                  sounds as <code>(breath)</code>, <code>(laughs)</code>, <code>(sighs)</code>,
+                  <code>(coughs)</code>, <code>(gasps)</code> directly in the narration — they're
+                  stripped automatically before captions/alignment.
                 </span>
               )}
             </div>

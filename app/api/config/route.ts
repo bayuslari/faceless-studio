@@ -11,6 +11,7 @@ export async function GET() {
     replicate: !!process.env.REPLICATE_API_TOKEN,
     pexels: !!process.env.PEXELS_API_KEY,
     pixabay: !!process.env.PIXABAY_API_KEY,
+    minimaxNative: !!process.env.MINIMAX_API_KEY,
   };
   return NextResponse.json(providers);
 }

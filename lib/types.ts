@@ -103,4 +103,6 @@ export interface AvailableProviders {
   replicate: boolean;
   pexels: boolean;
   pixabay: boolean;
+  /** MiniMax's own API — real word-level timestamps, no ElevenLabs needed for Minimax. */
+  minimaxNative: boolean;
 }

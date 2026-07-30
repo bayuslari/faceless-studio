@@ -32,6 +32,47 @@ export function pcmToWav(
   return Buffer.concat([header, pcm]);
 }
 
+export interface ParsedWav {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  data: Buffer;
+}
+
+/**
+ * Read a WAV file's real `fmt `/`data` chunks instead of assuming a sample
+ * rate/bit depth/channel count. Used for provider audio we can't otherwise
+ * verify the byte layout of — guessing wrong there (e.g. assuming 16-bit
+ * mono when it's actually something else) plays back at the wrong pitch/
+ * speed, which sounds exactly like "robotic and slow".
+ */
+export function parseWav(buf: Buffer): ParsedWav {
+  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error('Not a valid WAV file.');
+  }
+  let channels = 1;
+  let sampleRate = 24_000;
+  let bitsPerSample = 16;
+  let data: Buffer | null = null;
+
+  let offset = 12;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const body = offset + 8;
+    if (id === 'fmt ') {
+      channels = buf.readUInt16LE(body + 2);
+      sampleRate = buf.readUInt32LE(body + 4);
+      bitsPerSample = buf.readUInt16LE(body + 14);
+    } else if (id === 'data') {
+      data = buf.subarray(body, body + size);
+    }
+    offset = body + size + (size % 2); // chunks are word-aligned
+  }
+  if (!data) throw new Error('WAV file has no data chunk.');
+  return { sampleRate, channels, bitsPerSample, data };
+}
+
 /** Duration in seconds of raw PCM (not WAV — compute before wrapping). */
 export function pcmDurationSec(
   pcm: Buffer,

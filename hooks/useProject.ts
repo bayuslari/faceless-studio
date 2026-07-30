@@ -203,7 +203,9 @@ export function useProject() {
       const tts = await postJson<TtsPayload>('/api/tts', {
         script,
         provider: opts.voiceProvider,
-        model: opts.voiceModel,
+        // only meaningful for ElevenLabs — omit it otherwise so the request
+        // body doesn't show a stale/irrelevant model for other providers
+        model: opts.voiceProvider === 'elevenlabs' ? opts.voiceModel : undefined,
       });
       await gatherFrom(script, tts);
     },
