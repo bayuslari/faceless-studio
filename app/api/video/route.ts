@@ -3,7 +3,8 @@ import { generateVideo } from '@/lib/replicate';
 
 export const runtime = 'nodejs';
 // Video generation is much slower than images — give it room.
-export const maxDuration = 600;
+// Capped at 300: Vercel Hobby plan's serverless function limit.
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   try {
