@@ -44,6 +44,22 @@ export interface FootageClip {
   pageUrl: string;
 }
 
+/** Free/CC-licensed background music track (Jamendo or Freesound). */
+export interface MusicClip {
+  id: string;
+  source: 'jamendo' | 'freesound';
+  title: string;
+  artist: string;
+  url: string;
+  durationSec: number;
+  /** Short license label, e.g. "CC BY 4.0" or "CC0" — commercial-safe only, pre-filtered server-side. */
+  license: string;
+  licenseUrl: string;
+  pageUrl: string;
+}
+
+
+
 /** One caption line with its on-screen time range. */
 export interface CaptionCue {
   startSec: number;
@@ -79,6 +95,10 @@ export interface ProjectEDL {
   durationSec: number;
   clips: EditClip[];
   cues: CaptionCue[];
+  music: MusicClip | null;
+  musicVolume: number;
+  /** Seconds into the track to start from (skip an intro), then loop from there. */
+  musicStartSec: number;
 }
 
 export type ScriptProvider = 'free' | 'claude';
@@ -105,4 +125,6 @@ export interface AvailableProviders {
   pixabay: boolean;
   /** MiniMax's own API — real word-level timestamps, no ElevenLabs needed for Minimax. */
   minimaxNative: boolean;
+  jamendo: boolean;
+  freesound: boolean;
 }

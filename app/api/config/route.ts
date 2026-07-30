@@ -12,6 +12,8 @@ export async function GET() {
     pexels: !!process.env.PEXELS_API_KEY,
     pixabay: !!process.env.PIXABAY_API_KEY,
     minimaxNative: !!process.env.MINIMAX_API_KEY,
+    jamendo: !!process.env.JAMENDO_CLIENT_ID,
+    freesound: !!process.env.FREESOUND_API_KEY,
   };
   return NextResponse.json(providers);
 }

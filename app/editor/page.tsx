@@ -15,6 +15,10 @@ export default function EditorPage() {
     research,
     generateImageFor,
     generateVideoFor,
+    searchMusic,
+    setMusic,
+    setMusicVolume,
+    setMusicStartSec,
     reset,
     saveNow,
   } = useProjectContext();
@@ -44,6 +48,10 @@ export default function EditorPage() {
       onResearch={research}
       onGenerateImage={generateImageFor}
       onGenerateVideo={generateVideoFor}
+      onSearchMusic={searchMusic}
+      onSetMusic={setMusic}
+      onSetMusicVolume={setMusicVolume}
+      onSetMusicStartSec={setMusicStartSec}
       onReset={() => {
         reset();
         router.push('/');

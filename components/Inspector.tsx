@@ -1,6 +1,20 @@
 'use client';
 
 import { useState } from 'react';
+import {
+  Clapperboard,
+  ExternalLink,
+  Maximize2,
+  Minimize2,
+  Move,
+  MoveDown,
+  MoveLeft,
+  MoveRight,
+  MoveUp,
+  Search,
+  Sparkles,
+  Video,
+} from 'lucide-react';
 import type { EditClip, FootageClip, Segment } from '@/lib/types';
 import { KEN_BURNS_PRESETS } from '@/lib/kenburns';
 import { TYPE_COLOR, TYPE_LABEL } from '@/lib/palette';
@@ -26,6 +40,16 @@ const PRESET_LABEL: Record<string, string> = {
   none: 'Static',
 };
 
+const PRESET_ICON: Record<string, typeof Maximize2> = {
+  'zoom-in': Maximize2,
+  'zoom-out': Minimize2,
+  'pan-left': MoveLeft,
+  'pan-right': MoveRight,
+  'pan-up': MoveUp,
+  'pan-down': MoveDown,
+  none: Move,
+};
+
 export default function Inspector({
   segment,
   edit,
@@ -49,8 +73,11 @@ export default function Inspector({
   return (
     <div className="inspector">
       <div className="insp-head">
-        <span className="chip" style={{ background: TYPE_COLOR[segment.type] }}>
-          {TYPE_LABEL[segment.type]}
+        <span className="insp-head-label">
+          <Clapperboard size={14} />
+          <span className="chip" style={{ background: TYPE_COLOR[segment.type] }}>
+            {TYPE_LABEL[segment.type]}
+          </span>
         </span>
         <span className="insp-dur">{segDur.toFixed(1)}s</span>
       </div>
@@ -95,7 +122,7 @@ export default function Inspector({
               }
             }}
           >
-            {generating === 'image' ? 'Generating image…' : 'Generate AI image'}
+            <Sparkles size={14} /> {generating === 'image' ? 'Generating image…' : 'Generate AI image'}
           </button>
           <button
             className="ai-gen ai-gen-video"
@@ -114,12 +141,13 @@ export default function Inspector({
               }
             }}
           >
-            {generating === 'video' ? 'Generating video…' : 'Generate AI video (paid)'}
+            <Video size={14} /> {generating === 'video' ? 'Generating video…' : 'Generate AI video (paid)'}
           </button>
         </div>
       </div>
 
       <div className="insp-search">
+        <Search className="insp-search-icon" size={14} />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -194,21 +222,24 @@ export default function Inspector({
           <div className="field">
             <span>Motion</span>
             <div className="preset-row">
-              {KEN_BURNS_PRESETS.map((p) => (
-                <button
-                  key={p}
-                  className={`preset${edit.kenBurns === p ? ' active' : ''}`}
-                  onClick={() => onChange({ kenBurns: p })}
-                >
-                  {PRESET_LABEL[p]}
-                </button>
-              ))}
+              {KEN_BURNS_PRESETS.map((p) => {
+                const Icon = PRESET_ICON[p];
+                return (
+                  <button
+                    key={p}
+                    className={`preset${edit.kenBurns === p ? ' active' : ''}`}
+                    onClick={() => onChange({ kenBurns: p })}
+                  >
+                    <Icon size={13} /> {PRESET_LABEL[p]}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {clip.source !== 'ai' && (
             <a className="attrib" href={clip.pageUrl} target="_blank" rel="noreferrer">
-              {clip.author} · {clip.source} ↗
+              {clip.author} · {clip.source} <ExternalLink size={11} />
             </a>
           )}
         </>

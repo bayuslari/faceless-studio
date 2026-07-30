@@ -11,6 +11,9 @@ const empty: ProjectEDL = {
   durationSec: 10,
   clips: [],
   cues: [],
+  music: null,
+  musicVolume: 0.18,
+  musicStartSec: 0,
 };
 
 export const Root: React.FC = () => {

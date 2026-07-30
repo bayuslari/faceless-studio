@@ -73,6 +73,14 @@ export const Video: React.FC<{ edl: ProjectEDL }> = ({ edl }) => {
       {edl.audioBase64 && (
         <Audio src={`data:${edl.mimeType ?? 'audio/mpeg'};base64,${edl.audioBase64}`} />
       )}
+      {edl.music && (
+        <Audio
+          src={edl.music.url}
+          volume={edl.musicVolume}
+          loop
+          startFrom={Math.round(edl.musicStartSec * fps)}
+        />
+      )}
       {edl.clips.map((c, i) => {
         if (!c.clip) return null;
         const from = Math.round(c.startSec * fps);

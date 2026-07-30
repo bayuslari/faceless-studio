@@ -2,15 +2,20 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Mic2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import type { ProjectState } from '@/hooks/useProject';
-import type { EditClip, ProjectEDL } from '@/lib/types';
+import type { EditClip, MusicClip, ProjectEDL } from '@/lib/types';
 import { kenBurns, toCss } from '@/lib/kenburns';
 import { TYPE_COLOR } from '@/lib/palette';
 import { base64ToBlob, download, timecode } from '@/lib/util';
 import { cuesToSrt } from '@/lib/timing';
 import Inspector from './Inspector';
+import MusicPanel from './MusicPanel';
 
 const MemoInspector = memo(Inspector);
+const MemoMusicPanel = memo(MusicPanel);
+
+const SPEEDS = [0.5, 1, 1.5, 2];
 
 interface Props {
   state: ProjectState;
@@ -20,6 +25,10 @@ interface Props {
   onResearch: (index: number, keywords: string[]) => Promise<void>;
   onGenerateImage: (index: number, prompt: string, provider?: 'free' | 'paid') => Promise<void>;
   onGenerateVideo: (index: number, prompt: string) => Promise<void>;
+  onSearchMusic: (query: string) => Promise<MusicClip[]>;
+  onSetMusic: (clip: MusicClip | null) => void;
+  onSetMusicVolume: (v: number) => void;
+  onSetMusicStartSec: (sec: number) => void;
   onReset: () => void;
   onSaveDraft: () => Promise<void>;
 }
@@ -32,17 +41,26 @@ export default function Editor({
   onResearch,
   onGenerateImage,
   onGenerateVideo,
+  onSearchMusic,
+  onSetMusic,
+  onSetMusicVolume,
+  onSetMusicStartSec,
   onReset,
   onSaveDraft,
 }: Props) {
-  const { script, clips, cues, footage, audioBase64, mimeType, durationSec } = state;
+  const { script, clips, cues, footage, audioBase64, mimeType, durationSec, music, musicVolume, musicStartSec } =
+    state;
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const musicRef = useRef<HTMLAudioElement>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState(0);
   const [editingCaption, setEditingCaption] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [voiceoverVolume, setVoiceoverVolume] = useState(1);
+  const [rate, setRate] = useState(1);
+  const scrubbing = useRef(false);
 
   const audioSrc = useMemo(
     () => `data:${mimeType};base64,${audioBase64}`,
@@ -99,17 +117,65 @@ export default function Editor({
     }
   }, [t, active, isVideo]);
 
+  // voiceover and music volumes are independent — each is its own final gain, not a mix
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = voiceoverVolume;
+  }, [voiceoverVolume]);
+
+  useEffect(() => {
+    if (musicRef.current) musicRef.current.volume = musicVolume;
+  }, [musicVolume]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = rate;
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+    if (musicRef.current) musicRef.current.playbackRate = rate;
+  }, [rate]);
+
+  // swap the music source when the picked track changes, keeping it in sync with play state
+  useEffect(() => {
+    const m = musicRef.current;
+    if (!m) return;
+    if (!music) {
+      m.removeAttribute('src');
+      return;
+    }
+    if (m.getAttribute('data-track') !== music.id) {
+      m.setAttribute('data-track', music.id);
+      m.src = music.url;
+      m.currentTime = musicStartSec;
+      if (playing) m.play().catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [music?.id]);
+
+  // keep the music locked to the overall timeline (loops within its usable
+  // range from musicStartSec onward) so skipping/scrubbing the voiceover
+  // carries the music along instead of leaving it on its own drifting clock
+  useEffect(() => {
+    const m = musicRef.current;
+    if (!m || !music) return;
+    const usableDur = Math.max(1, music.durationSec - musicStartSec);
+    const desired = musicStartSec + (t % usableDur);
+    if (Math.abs(m.currentTime - desired) > 0.35 && isFinite(desired)) {
+      m.currentTime = desired;
+    }
+  }, [t, music, musicStartSec]);
+
   const toggle = useCallback(() => {
     const a = audioRef.current;
     const v = videoRef.current;
+    const m = musicRef.current;
     if (!a) return;
     if (a.paused) {
       a.play();
       v?.play().catch(() => {});
+      if (m?.src) m.play().catch(() => {});
       setPlaying(true);
     } else {
       a.pause();
       v?.pause();
+      m?.pause();
       setPlaying(false);
     }
   }, []);
@@ -125,6 +191,14 @@ export default function Editor({
       seek((clips[i]?.startSec ?? 0) + 0.01);
     },
     [clips, seek],
+  );
+
+  const skipScene = useCallback(
+    (dir: -1 | 1) => {
+      const next = Math.max(0, Math.min(clips.length - 1, activeIndex + dir));
+      selectSegment(next);
+    },
+    [clips.length, activeIndex, selectSegment],
   );
 
   useEffect(() => {
@@ -143,7 +217,17 @@ export default function Editor({
 
   const exportEdl = () => {
     if (!script) return;
-    const edl: ProjectEDL = { title: script.title, audioBase64, mimeType, durationSec, clips, cues };
+    const edl: ProjectEDL = {
+      title: script.title,
+      audioBase64,
+      mimeType,
+      durationSec,
+      clips,
+      cues,
+      music,
+      musicVolume,
+      musicStartSec,
+    };
     download('project.json', JSON.stringify(edl, null, 2), 'application/json');
   };
 
@@ -225,18 +309,55 @@ export default function Editor({
           </div>
 
           <div className="transport">
+            <button className="skip" onClick={() => skipScene(-1)} title="Previous scene">
+              <SkipBack size={15} fill="currentColor" />
+            </button>
             <button className="play" onClick={toggle}>
-              {playing ? '❚❚' : '►'}
+              {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+            </button>
+            <button className="skip" onClick={() => skipScene(1)} title="Next scene">
+              <SkipForward size={15} fill="currentColor" />
             </button>
             <span className="tc">{timecode(t)}</span>
             <span className="tc muted">/ {timecode(durationSec)}</span>
+
+            <div className="speed-row">
+              {SPEEDS.map((s) => (
+                <button key={s} className={rate === s ? 'on' : ''} onClick={() => setRate(s)}>
+                  {s}x
+                </button>
+              ))}
+            </div>
+
+            <label className="volume-row" title="Voiceover volume">
+              <Mic2 size={14} />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={voiceoverVolume}
+                onChange={(e) => setVoiceoverVolume(Number(e.target.value))}
+              />
+            </label>
           </div>
 
           <div
             className="timeline"
-            onClick={(e) => {
+            onPointerDown={(e) => {
+              scrubbing.current = true;
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
               seek(((e.clientX - rect.left) / rect.width) * durationSec);
+            }}
+            onPointerMove={(e) => {
+              if (!scrubbing.current) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              seek(frac * durationSec);
+            }}
+            onPointerUp={() => {
+              scrubbing.current = false;
             }}
           >
             {clips.map((c, i) => {
@@ -263,6 +384,15 @@ export default function Editor({
         </section>
 
         <aside className="side">
+          <MemoMusicPanel
+            music={music}
+            volume={musicVolume}
+            startSec={musicStartSec}
+            onSearch={onSearchMusic}
+            onSelect={onSetMusic}
+            onVolumeChange={onSetMusicVolume}
+            onStartSecChange={onSetMusicStartSec}
+          />
           {script && clips[selected] && (
             <MemoInspector
               segment={script.segments[selected]}
@@ -279,6 +409,7 @@ export default function Editor({
       </div>
 
       <audio ref={audioRef} src={audioSrc} onEnded={() => setPlaying(false)} hidden />
+      <audio ref={musicRef} loop hidden />
     </div>
   );
 }

@@ -97,12 +97,19 @@ export function fullTimeRanges(script: VideoScript, words: WordBoundary[]): Bloc
 
   const ranges: BlockRange[] = [];
   let wordIdx = 0;
+  let prevEnd = 0;
   for (const b of blocks) {
     const n = wordCount(b.text);
     if (n > 0) {
-      const first = words[wordIdx];
-      const last = words[Math.min(wordIdx + n - 1, words.length - 1)];
-      ranges.push({ startSec: first?.startSec ?? 0, endSec: last?.endSec ?? first?.startSec ?? 0, kind: b.kind });
+      // if the TTS-returned words ran short, don't collapse trailing blocks
+      // to startSec 0 — continue from where the previous block left off so
+      // every block still gets a distinct, monotonically increasing range
+      const first = words[wordIdx] ?? { startSec: prevEnd };
+      const last = words[Math.min(wordIdx + n - 1, words.length - 1)] ?? first;
+      const startSec = first.startSec ?? prevEnd;
+      const endSec = Math.max(last.endSec ?? startSec, startSec);
+      ranges.push({ startSec, endSec, kind: b.kind });
+      prevEnd = endSec;
     }
     wordIdx += n;
   }

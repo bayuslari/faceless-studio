@@ -28,6 +28,8 @@ const EMPTY: AvailableProviders = {
   pexels: false,
   pixabay: false,
   minimaxNative: false,
+  jamendo: false,
+  freesound: false,
 };
 
 /** ElevenLabs model choices + price per 1,000 characters, for cost awareness. */

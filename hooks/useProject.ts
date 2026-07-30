@@ -5,6 +5,7 @@ import type {
   CaptionCue,
   EditClip,
   FootageClip,
+  MusicClip,
   ScriptProvider,
   Segment,
   VideoScript,
@@ -67,6 +68,9 @@ export interface ProjectState {
   cues: CaptionCue[];
   clips: EditClip[];
   footage: Record<number, FootageClip[]>;
+  music: MusicClip | null;
+  musicVolume: number;
+  musicStartSec: number;
 }
 
 export interface RunOptions {
@@ -86,6 +90,10 @@ const initial: ProjectState = {
   cues: [],
   clips: [],
   footage: {},
+  music: null,
+  // quiet by default — sits under the voiceover rather than competing with it
+  musicVolume: 0.18,
+  musicStartSec: 0,
 };
 
 type Persisted = Omit<ProjectState, 'phase' | 'error'>;
@@ -99,6 +107,15 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`);
   return data as T;
+}
+
+async function searchMusicApi(query: string): Promise<MusicClip[]> {
+  try {
+    const { clips } = await postJson<{ clips: MusicClip[] }>('/api/music', { query });
+    return clips;
+  } catch {
+    return [];
+  }
 }
 
 export function useProject() {
@@ -175,6 +192,12 @@ export function useProject() {
       clips,
       phase: 'gathering',
     }));
+
+    // pick a default background track matching the video's topic — the user
+    // can always browse and swap it from the music panel afterwards
+    void searchMusicApi(script.title).then((found) => {
+      if (found[0]) setState((s) => (s.music ? s : { ...s, music: found[0] }));
+    });
 
     await Promise.all(
       script.segments.map(async (seg, i) => {
@@ -334,6 +357,20 @@ export function useProject() {
     });
   }, []);
 
+  const searchMusic = useCallback((query: string) => searchMusicApi(query), []);
+
+  const setMusic = useCallback((clip: MusicClip | null) => {
+    setState((s) => ({ ...s, music: clip, musicStartSec: 0 }));
+  }, []);
+
+  const setMusicVolume = useCallback((volume: number) => {
+    setState((s) => ({ ...s, musicVolume: volume }));
+  }, []);
+
+  const setMusicStartSec = useCallback((sec: number) => {
+    setState((s) => ({ ...s, musicStartSec: sec }));
+  }, []);
+
   const updateCue = useCallback((index: number, text: string) => {
     setState((s) => {
       const cues = [...s.cues];
@@ -347,6 +384,13 @@ export function useProject() {
     if (d?.script) {
       draftId.current = id;
       setState({ ...initial, ...d, phase: 'ready' });
+      // drafts saved before the music feature existed (or where it was never
+      // picked) won't have a track — auto-pick one now, same as a fresh run
+      if (!d.music) {
+        void searchMusicApi(d.script.title).then((found) => {
+          if (found[0]) setState((s) => (s.music ? s : { ...s, music: found[0] }));
+        });
+      }
     }
   }, []);
 
@@ -376,6 +420,10 @@ export function useProject() {
     generateVideoFor,
     updateClip,
     updateCue,
+    searchMusic,
+    setMusic,
+    setMusicVolume,
+    setMusicStartSec,
     restore,
     reset,
     removeDraft,
