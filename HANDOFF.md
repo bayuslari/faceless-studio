@@ -18,11 +18,18 @@ blocks).
 3. Grew into a full Next.js web app with an editor.
 4. Later session: added a "already have a script" paste flow, ElevenLabs
    Flash as the default cheap voice, and a Gemini TTS option.
-5. This session: removed Gemini TTS (no word timing, ruled out), added
-   Minimax Speech 2.8 Turbo via Replicate as a voice option (native audio
-   quality, timing patched in via forced alignment), added an
-   upload-your-own-voiceover path, added AI video generation alongside AI
-   images and stock search, and translated the entire repo to English.
+5. Removed Gemini TTS (no word timing, ruled out), added Minimax Speech 2.8
+   Turbo via Replicate as a voice option (native audio quality, timing
+   patched in via forced alignment), added an upload-your-own-voiceover
+   path, added AI video generation alongside AI images and stock search,
+   and translated the entire repo to English.
+6. This session: fixed the outro/scene-stacking timeline bug, added a
+   free/CC-licensed background music feature (Jamendo + Freesound), added
+   full playback controls (scrubber, speed, per-track volume), switched the
+   icon set to `lucide-react` and redesigned the editor sidebar, added an
+   SEO metadata generator and a thumbnail generator (both Claude + Replicate
+   powered), then rebuilt all sidebar panels on one shared collapsible
+   component so the accordion behavior is actually consistent.
 
 ## Done & verified
 
@@ -46,20 +53,71 @@ blocks).
   renders both and burns in captions.
 - **Draft memory (IndexedDB):** autosave + "Resume draft" banner; the "New"
   button clears the draft.
+- **Outro/scene-stacking bug fixed:** `lib/timing.ts`'s `fullTimeRanges` used
+  to silently collapse trailing blocks to `startSec: 0` when the TTS word
+  array ran short, which showed up as two separate-looking bugs (outro
+  sharing the last scene's footage, and scene blocks visually stacking on
+  the timeline). Both were the same root cause; fixed by continuing
+  monotonically from the previous block's `endSec` instead of resetting.
+- **Background music (`lib/music.ts`, `/api/music`):** searches Jamendo +
+  Freesound in parallel, filters to CC0/CC-BY/CC-BY-SA only (regex-excludes
+  anything `-nc`) before a track ever reaches the client, so anything the
+  app picks is monetization-safe. One track for the whole video; AI
+  auto-picks a default matching the script's title, user can browse/search
+  and override, with a license filter (All/CC0/CC BY) and a persistent
+  legend explaining both. A "start from" control skips a track's intro and
+  loops the rest. Music playback is locked to the voiceover's timeline (not
+  its own independent clock) via a modulo-looped position check.
+- **Playback controls:** draggable scrubber/playhead, skip prev/next scene,
+  4 speed presets, and independent volume sliders for voiceover vs. music
+  (previously one conflated "master" volume).
+- **Icon set + sidebar redesign:** switched to `lucide-react` throughout
+  (Inspector, Editor, all sidebar panels). All sidebar panels (Music, SEO,
+  Thumbnail, and the segment Inspector) now share one collapsible shell,
+  `components/SidePanel.tsx` — see AGENT.md's Conventions section for the
+  rule this enforces.
+- **SEO metadata generator** (`lib/anthropic.ts`'s `generateSeoMetadata`,
+  `/api/seo`, `components/SeoPanel.tsx`): Claude writes 5 alt titles, one
+  structured description (hook → body → CTA → hashtags), and 12-18 tags
+  from the finished script. Manual "Generate" button, not automatic.
+- **Thumbnail generator** (`lib/anthropic.ts`'s `generateThumbnailPrompt`,
+  `lib/thumbnail.ts`, `/api/thumbnail-prompt`, `/api/thumbnail-fetch`,
+  `components/ThumbnailPanel.tsx`): two funnels — (1) Claude writes an
+  image-gen prompt you can copy into Gemini/ChatGPT and upload the result
+  back in, or (2) generate the background directly via Replicate (paid) or
+  Pollinations (free). Either way, the title text is composited on top
+  client-side via `<canvas>` (not baked in by the AI image), with an
+  editable position/font-size/color overlay editor and a
+  "Download PNG (1280×720)" button. Remote images are proxied through
+  `/api/thumbnail-fetch` first so canvas export doesn't hit a CORS taint.
 - Clean typecheck: `pnpm run typecheck` AND `pnpm exec tsc -p tsconfig.remotion.json`
   AND `pnpm exec next build --no-lint`.
 
 ## Not yet tested
 
 - The editor's visual look and playback (needs a browser).
-- Live API calls: OpenRouter/Claude/Edge/ElevenLabs/Minimax/Pexels/Pixabay/Replicate
+- Live API calls: OpenRouter/Claude/Edge/ElevenLabs/Minimax/Pexels/Pixabay/Replicate/Jamendo/Freesound
   (needs real keys in `.env.local`). Test manually via `pnpm run dev`.
 - The Minimax + forced-alignment path specifically: Minimax's exact
   Replicate input field names (`voice_id`, `sample_rate`, `format`) and PCM
   output shape are based on documentation, not a live call — this needs a
   real smoke test before shipping.
 - AI video generation timing: `wan-video/wan-2.2-t2v-fast` can take minutes;
-  `maxDuration` on `/api/video` and on serverless hosts may need tuning.
+  capped `maxDuration` at 300 on `/api/video` for the Vercel Hobby plan — if
+  a generation regularly needs longer, that's a plan upgrade, not a bigger
+  number.
+- **Thumbnail canvas compositing** (`lib/thumbnail.ts`): the CORS proxy
+  approach (`/api/thumbnail-fetch`) and the `toDataURL()` export haven't
+  been exercised against a real Replicate/Pollinations image in a browser
+  yet — verify the download actually produces a clean 1280×720 PNG with the
+  overlay text positioned correctly.
+- **SEO metadata + thumbnail prompt generation**: both are new Claude calls
+  (`generateSeoMetadata`, `generateThumbnailPrompt`) that haven't been run
+  against the live API yet — verify JSON parsing holds up on a real
+  response, not just the local type-check.
+- `FREESOUND_API_KEY` was still unset as of this handoff (Jamendo alone is
+  configured) — music search will silently return Jamendo-only results
+  until it's filled in.
 
 ## Next steps (proposed, not started)
 
@@ -67,6 +125,9 @@ blocks).
 - Drag to reorder / split clips within a segment.
 - Cleaner distinction between `image` vs `ai_video` slots in the UI.
 - Ideal 2-line caption length + position control.
+- The long-deferred "3 thumbnail hook variants with caption/title" idea
+  from early on is effectively superseded by the new Thumbnail panel above
+  — revisit only if the single-thumbnail flow turns out insufficient.
 
 ## Important notes
 

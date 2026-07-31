@@ -4,22 +4,27 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Mic2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import type { ProjectState } from '@/hooks/useProject';
-import type { EditClip, MusicClip, ProjectEDL } from '@/lib/types';
+import type { EditClip, MusicClip, ProjectEDL, ThumbnailOverlay, VideoScript } from '@/lib/types';
 import { kenBurns, toCss } from '@/lib/kenburns';
 import { TYPE_COLOR } from '@/lib/palette';
 import { base64ToBlob, download, timecode } from '@/lib/util';
 import { cuesToSrt } from '@/lib/timing';
 import Inspector from './Inspector';
 import MusicPanel from './MusicPanel';
+import SeoPanel from './SeoPanel';
+import ThumbnailPanel from './ThumbnailPanel';
 
 const MemoInspector = memo(Inspector);
 const MemoMusicPanel = memo(MusicPanel);
+const MemoSeoPanel = memo(SeoPanel);
+const MemoThumbnailPanel = memo(ThumbnailPanel);
 
 const SPEEDS = [0.5, 1, 1.5, 2];
 
 interface Props {
   state: ProjectState;
   replicateReady: boolean;
+  claudeReady: boolean;
   updateClip: (index: number, patch: Partial<EditClip>) => void;
   updateCue: (index: number, text: string) => void;
   onResearch: (index: number, keywords: string[]) => Promise<void>;
@@ -29,6 +34,11 @@ interface Props {
   onSetMusic: (clip: MusicClip | null) => void;
   onSetMusicVolume: (v: number) => void;
   onSetMusicStartSec: (sec: number) => void;
+  onGenerateSeo: (script: VideoScript) => Promise<void>;
+  onGenerateThumbnailPrompt: (script: VideoScript) => Promise<void>;
+  onGenerateThumbnailImage: (prompt: string, titleForDefault: string, provider: 'free' | 'paid') => Promise<void>;
+  onSetThumbnailImage: (imageUrl: string, titleForDefault: string) => void;
+  onUpdateThumbnailOverlay: (patch: Partial<ThumbnailOverlay>) => void;
   onReset: () => void;
   onSaveDraft: () => Promise<void>;
 }
@@ -36,6 +46,7 @@ interface Props {
 export default function Editor({
   state,
   replicateReady,
+  claudeReady,
   updateClip,
   updateCue,
   onResearch,
@@ -45,11 +56,29 @@ export default function Editor({
   onSetMusic,
   onSetMusicVolume,
   onSetMusicStartSec,
+  onGenerateSeo,
+  onGenerateThumbnailPrompt,
+  onGenerateThumbnailImage,
+  onSetThumbnailImage,
+  onUpdateThumbnailOverlay,
   onReset,
   onSaveDraft,
 }: Props) {
-  const { script, clips, cues, footage, audioBase64, mimeType, durationSec, music, musicVolume, musicStartSec } =
-    state;
+  const {
+    script,
+    clips,
+    cues,
+    footage,
+    audioBase64,
+    mimeType,
+    durationSec,
+    music,
+    musicVolume,
+    musicStartSec,
+    seo,
+    thumbnailPrompt,
+    thumbnail,
+  } = state;
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
@@ -393,6 +422,22 @@ export default function Editor({
             onVolumeChange={onSetMusicVolume}
             onStartSecChange={onSetMusicStartSec}
           />
+          {script && (
+            <MemoSeoPanel script={script} seo={seo} claudeReady={claudeReady} onGenerate={onGenerateSeo} />
+          )}
+          {script && (
+            <MemoThumbnailPanel
+              script={script}
+              thumbnailPrompt={thumbnailPrompt}
+              thumbnail={thumbnail}
+              claudeReady={claudeReady}
+              replicateReady={replicateReady}
+              onGeneratePrompt={onGenerateThumbnailPrompt}
+              onGenerateImage={onGenerateThumbnailImage}
+              onSetImage={onSetThumbnailImage}
+              onUpdateOverlay={onUpdateThumbnailOverlay}
+            />
+          )}
           {script && clips[selected] && (
             <MemoInspector
               segment={script.segments[selected]}

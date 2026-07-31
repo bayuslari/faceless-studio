@@ -19,15 +19,24 @@ export default function EditorPage() {
     setMusic,
     setMusicVolume,
     setMusicStartSec,
+    generateSeo,
+    generateThumbnailPrompt,
+    generateThumbnailImage,
+    setThumbnailImage,
+    updateThumbnailOverlay,
     reset,
     saveNow,
   } = useProjectContext();
   const [replicateReady, setReplicateReady] = useState(false);
+  const [claudeReady, setClaudeReady] = useState(false);
 
   useEffect(() => {
     fetch('/api/config')
       .then((r) => r.json())
-      .then((p: AvailableProviders) => setReplicateReady(p.replicate))
+      .then((p: AvailableProviders) => {
+        setReplicateReady(p.replicate);
+        setClaudeReady(p.claude);
+      })
       .catch(() => {});
   }, []);
 
@@ -43,6 +52,7 @@ export default function EditorPage() {
     <Editor
       state={state}
       replicateReady={replicateReady}
+      claudeReady={claudeReady}
       updateClip={updateClip}
       updateCue={updateCue}
       onResearch={research}
@@ -52,6 +62,11 @@ export default function EditorPage() {
       onSetMusic={setMusic}
       onSetMusicVolume={setMusicVolume}
       onSetMusicStartSec={setMusicStartSec}
+      onGenerateSeo={generateSeo}
+      onGenerateThumbnailPrompt={generateThumbnailPrompt}
+      onGenerateThumbnailImage={generateThumbnailImage}
+      onSetThumbnailImage={setThumbnailImage}
+      onUpdateThumbnailOverlay={updateThumbnailOverlay}
       onReset={() => {
         reset();
         router.push('/');

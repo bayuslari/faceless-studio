@@ -18,6 +18,7 @@ import {
 import type { EditClip, FootageClip, Segment } from '@/lib/types';
 import { KEN_BURNS_PRESETS } from '@/lib/kenburns';
 import { TYPE_COLOR, TYPE_LABEL } from '@/lib/palette';
+import SidePanel from './SidePanel';
 
 interface Props {
   segment: Segment;
@@ -71,17 +72,19 @@ export default function Inspector({
   const maxTrim = clip && clip.kind === 'video' ? Math.max(0, clip.durationSec - segDur) : 0;
 
   return (
-    <div className="inspector">
-      <div className="insp-head">
-        <span className="insp-head-label">
-          <Clapperboard size={14} />
+    <SidePanel
+      icon={<Clapperboard size={12} />}
+      title="Segment"
+      defaultOpen
+      status={
+        <span className="insp-head-status">
           <span className="chip" style={{ background: TYPE_COLOR[segment.type] }}>
             {TYPE_LABEL[segment.type]}
           </span>
+          <span className="insp-dur">{segDur.toFixed(1)}s</span>
         </span>
-        <span className="insp-dur">{segDur.toFixed(1)}s</span>
-      </div>
-
+      }
+    >
       <p className="insp-visual">{segment.visual}</p>
 
       <div className="ai-box">
@@ -244,6 +247,6 @@ export default function Inspector({
           )}
         </>
       )}
-    </div>
+    </SidePanel>
   );
 }

@@ -44,6 +44,30 @@ export interface FootageClip {
   pageUrl: string;
 }
 
+/** AI-generated YouTube title/description/tags for a finished script. */
+export interface SeoMetadata {
+  titles: string[];
+  description: string;
+  tags: string[];
+}
+
+/** Title-text overlay drawn on top of a thumbnail background image. */
+export interface ThumbnailOverlay {
+  text: string;
+  vAlign: 'top' | 'middle' | 'bottom';
+  hAlign: 'left' | 'center' | 'right';
+  fontSize: number;
+  color: string;
+  strokeColor: string;
+}
+
+/** A thumbnail background image (AI-generated or user-uploaded) plus its text overlay. */
+export interface ThumbnailState {
+  /** Remote URL (AI-generated) or a data: URL (uploaded file) — either way same-origin-safe for canvas export via the fetch proxy. */
+  imageUrl: string;
+  overlay: ThumbnailOverlay;
+}
+
 /** Free/CC-licensed background music track (Jamendo or Freesound). */
 export interface MusicClip {
   id: string;

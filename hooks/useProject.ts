@@ -8,6 +8,7 @@ import type {
   MusicClip,
   ScriptProvider,
   Segment,
+  SeoMetadata,
   VideoScript,
   VoiceModel,
   VoiceProvider,
@@ -17,6 +18,8 @@ import type { BlockRange } from '@/lib/timing';
 import { defaultKenBurns } from '@/lib/kenburns';
 import { guessKeywords } from '@/lib/script-import';
 import { saveDraft, loadDraft, createDraft, deleteDraft, listDrafts, type DraftMeta } from '@/lib/draft';
+import { defaultOverlay } from '@/lib/thumbnail';
+import type { ThumbnailOverlay, ThumbnailState } from '@/lib/types';
 
 export type Phase = 'idle' | 'writing' | 'voicing' | 'gathering' | 'ready' | 'error';
 
@@ -71,6 +74,9 @@ export interface ProjectState {
   music: MusicClip | null;
   musicVolume: number;
   musicStartSec: number;
+  seo: SeoMetadata | null;
+  thumbnailPrompt: string;
+  thumbnail: ThumbnailState | null;
 }
 
 export interface RunOptions {
@@ -94,6 +100,9 @@ const initial: ProjectState = {
   // quiet by default — sits under the voiceover rather than competing with it
   musicVolume: 0.18,
   musicStartSec: 0,
+  seo: null,
+  thumbnailPrompt: '',
+  thumbnail: null,
 };
 
 type Persisted = Omit<ProjectState, 'phase' | 'error'>;
@@ -371,6 +380,36 @@ export function useProject() {
     setState((s) => ({ ...s, musicStartSec: sec }));
   }, []);
 
+  const generateSeo = useCallback(async (script: VideoScript) => {
+    const { seo } = await postJson<{ seo: SeoMetadata }>('/api/seo', { script });
+    setState((s) => ({ ...s, seo }));
+  }, []);
+
+  const generateThumbnailPrompt = useCallback(async (script: VideoScript) => {
+    const { prompt } = await postJson<{ prompt: string }>('/api/thumbnail-prompt', { script });
+    setState((s) => ({ ...s, thumbnailPrompt: prompt }));
+  }, []);
+
+  /** Used both for the paid Replicate/free Pollinations funnel and for accepting an uploaded data: URL. */
+  const setThumbnailImage = useCallback((imageUrl: string, titleForDefault: string) => {
+    setState((s) => ({
+      ...s,
+      thumbnail: { imageUrl, overlay: s.thumbnail?.overlay ?? defaultOverlay(titleForDefault) },
+    }));
+  }, []);
+
+  const generateThumbnailImage = useCallback(
+    async (prompt: string, titleForDefault: string, provider: 'free' | 'paid' = 'paid') => {
+      const { url } = await postJson<{ url: string }>('/api/image', { prompt, provider });
+      setThumbnailImage(url, titleForDefault);
+    },
+    [setThumbnailImage],
+  );
+
+  const updateThumbnailOverlay = useCallback((patch: Partial<ThumbnailOverlay>) => {
+    setState((s) => (s.thumbnail ? { ...s, thumbnail: { ...s.thumbnail, overlay: { ...s.thumbnail.overlay, ...patch } } } : s));
+  }, []);
+
   const updateCue = useCallback((index: number, text: string) => {
     setState((s) => {
       const cues = [...s.cues];
@@ -424,6 +463,11 @@ export function useProject() {
     setMusic,
     setMusicVolume,
     setMusicStartSec,
+    generateSeo,
+    generateThumbnailPrompt,
+    generateThumbnailImage,
+    setThumbnailImage,
+    updateThumbnailOverlay,
     restore,
     reset,
     removeDraft,

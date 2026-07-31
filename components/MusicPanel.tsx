@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronDown, Music2, Search, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react';
+import { Music2, Search, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react';
 import type { MusicClip } from '@/lib/types';
+import SidePanel from './SidePanel';
 
 interface Props {
   music: MusicClip | null;
@@ -55,7 +56,6 @@ export default function MusicPanel({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<MusicClip[]>([]);
   const [searching, setSearching] = useState(false);
-  const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<LicenseFilter>('all');
 
   const runSearch = async () => {
@@ -70,17 +70,11 @@ export default function MusicPanel({
   }, [results, filter]);
 
   return (
-    <div className="music-panel">
-      <div className="music-head" onClick={() => setOpen((o) => !o)}>
-        <span className="music-head-label">
-          <span className="music-note">
-            <Music2 size={12} />
-          </span>
-          Background music
-        </span>
-        <ChevronDown className={`chev${open ? ' open' : ''}`} size={16} />
-      </div>
-
+    <SidePanel
+      icon={<Music2 size={12} />}
+      title="Background music"
+      status={music ? music.title : 'No track'}
+    >
       {music ? (
         <div className="music-current">
           <div className="music-title">{music.title}</div>
@@ -133,64 +127,62 @@ export default function MusicPanel({
         </button>
       )}
 
-      {open && (
-        <>
-          <div className="insp-search">
-            <Search className="insp-search-icon" size={14} />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="search music (mood, genre, topic)"
-              onKeyDown={(e) => e.key === 'Enter' && runSearch()}
-            />
-            <button disabled={searching} onClick={runSearch}>
-              {searching ? '…' : 'Search'}
-            </button>
-          </div>
+      <div className="panel-divider" />
 
-          <div className="license-filter-row">
-            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
-              All
-            </button>
-            <button className={filter === 'cc0' ? 'on' : ''} onClick={() => setFilter('cc0')}>
-              CC0
-            </button>
-            <button className={filter === 'ccby' ? 'on' : ''} onClick={() => setFilter('ccby')}>
-              CC BY
-            </button>
-          </div>
-          <p className="license-legend muted">
-            <strong>CC0</strong> — no credit needed, use freely. <strong>CC BY</strong> — free to use, but you must
-            credit the artist (e.g. in your video description).
+      <div className="insp-search">
+        <Search className="insp-search-icon" size={14} />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="search music (mood, genre, topic)"
+          onKeyDown={(e) => e.key === 'Enter' && runSearch()}
+        />
+        <button disabled={searching} onClick={runSearch}>
+          {searching ? '…' : 'Search'}
+        </button>
+      </div>
+
+      <div className="license-filter-row">
+        <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
+          All
+        </button>
+        <button className={filter === 'cc0' ? 'on' : ''} onClick={() => setFilter('cc0')}>
+          CC0
+        </button>
+        <button className={filter === 'ccby' ? 'on' : ''} onClick={() => setFilter('ccby')}>
+          CC BY
+        </button>
+      </div>
+      <p className="license-legend muted">
+        <strong>CC0</strong> — no credit needed, use freely. <strong>CC BY</strong> — free to use, but you must credit
+        the artist (e.g. in your video description).
+      </p>
+
+      <div className="music-results">
+        {searching && <p className="muted">Searching…</p>}
+        {!searching && filtered.length === 0 && (
+          <p className="muted">
+            {results.length === 0 ? 'No results yet. Try a different search.' : 'No tracks match this filter.'}
           </p>
-
-          <div className="music-results">
-            {searching && <p className="muted">Searching…</p>}
-            {!searching && filtered.length === 0 && (
-              <p className="muted">
-                {results.length === 0 ? 'No results yet. Try a different search.' : 'No tracks match this filter.'}
-              </p>
-            )}
-            {!searching &&
-              filtered.map((r) => (
-                <button
-                  key={r.id}
-                  className={`music-result${music?.id === r.id ? ' selected' : ''}`}
-                  onClick={() => onSelect(r)}
-                  title={`${r.artist} · ${r.license}`}
-                >
-                  <div className="music-result-text">
-                    <span className="music-result-title">{r.title}</span>
-                    <span className="music-result-meta">
-                      {r.artist} · {formatDur(r.durationSec)}
-                    </span>
-                  </div>
-                  <LicenseBadge license={r.license} />
-                </button>
-              ))}
-          </div>
-        </>
-      )}
-    </div>
+        )}
+        {!searching &&
+          filtered.map((r) => (
+            <button
+              key={r.id}
+              className={`music-result${music?.id === r.id ? ' selected' : ''}`}
+              onClick={() => onSelect(r)}
+              title={`${r.artist} · ${r.license}`}
+            >
+              <div className="music-result-text">
+                <span className="music-result-title">{r.title}</span>
+                <span className="music-result-meta">
+                  {r.artist} · {formatDur(r.durationSec)}
+                </span>
+              </div>
+              <LicenseBadge license={r.license} />
+            </button>
+          ))}
+      </div>
+    </SidePanel>
   );
 }
