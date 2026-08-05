@@ -48,8 +48,7 @@ export const KEN_BURNS_PRESETS: KenBurns[] = [
   'none',
 ];
 
-/** Default motion based on visual type. */
-export function defaultKenBurns(type: string): KenBurns {
-  if (type === 'image' || type === 'motion_graphic') return 'zoom-in';
-  return 'zoom-in';
+/** Default motion for a new clip — static, so any motion is a deliberate per-clip choice. */
+export function defaultKenBurns(_type: string): KenBurns {
+  return 'none';
 }

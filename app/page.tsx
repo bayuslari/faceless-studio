@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Clapperboard, Clock, Trash2 } from 'lucide-react';
 import type { Phase } from '@/hooks/useProject';
 import { useProjectContext } from '@/hooks/ProjectContext';
 import { parseScriptInput } from '@/lib/script-import';
+import { formatDuration, relativeTime } from '@/lib/util';
 import type {
   AvailableProviders,
   ScriptProvider,
@@ -154,27 +156,44 @@ export default function Page() {
         </p>
 
         {drafts.length > 0 && !busy && (
-          <div className="draft-banner draft-list">
-            <span>Saved drafts:</span>
-            {drafts.map((d) => (
-              <span key={d.id} className="draft-item">
-                <button
-                  onClick={() => {
-                    restore(d.id);
-                    router.push('/editor');
-                  }}
-                >
-                  {d.title}
-                </button>
-                <button
-                  className="draft-delete"
-                  title="Delete this draft"
-                  onClick={() => removeDraft(d.id)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
+          <div className="draft-section">
+            <span className="draft-section-label">Saved drafts</span>
+            <div className="draft-grid">
+              {drafts.map((d) => (
+                <div key={d.id} className="draft-card">
+                  <button
+                    className="draft-card-main"
+                    title={d.title}
+                    onClick={() => {
+                      restore(d.id);
+                      router.push('/editor');
+                    }}
+                  >
+                    <span className="draft-card-title">{d.title}</span>
+                    <span className="draft-card-meta">
+                      <span className="draft-card-meta-item">
+                        <Clock size={12} /> {relativeTime(d.updatedAt)}
+                      </span>
+                      {d.durationSec > 0 && (
+                        <span className="draft-card-meta-item">{formatDuration(d.durationSec)}</span>
+                      )}
+                      {d.segments > 0 && (
+                        <span className="draft-card-meta-item">
+                          <Clapperboard size={12} /> {d.segments} scenes
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  <button
+                    className="draft-card-delete"
+                    title="Delete this draft"
+                    onClick={() => removeDraft(d.id)}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

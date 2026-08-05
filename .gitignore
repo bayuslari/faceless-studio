@@ -6,3 +6,4 @@ out
 project.json
 .env.dulu
 tsconfig.tsbuildinfo
+.vercel

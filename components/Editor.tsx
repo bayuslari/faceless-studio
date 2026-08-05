@@ -84,12 +84,12 @@ export default function Editor({
   const musicRef = useRef<HTMLAudioElement>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [selected, setSelected] = useState(0);
   const [editingCaption, setEditingCaption] = useState(false);
   const [saved, setSaved] = useState(false);
   const [voiceoverVolume, setVoiceoverVolume] = useState(1);
   const [rate, setRate] = useState(1);
   const scrubbing = useRef(false);
+  const dragStart = useRef<number | null>(null);
 
   const audioSrc = useMemo(
     () => `data:${mimeType};base64,${audioBase64}`,
@@ -214,9 +214,11 @@ export default function Editor({
     if (a) a.currentTime = Math.max(0, Math.min(sec, a.duration || sec));
   }, []);
 
+  // selecting a segment just seeks there — the active/highlighted segment is
+  // always whichever one the playhead (`t`) is actually inside, so playback
+  // and clicking a clip both drive the same single source of truth
   const selectSegment = useCallback(
     (i: number) => {
-      setSelected(i);
       seek((clips[i]?.startSec ?? 0) + 0.01);
     },
     [clips, seek],
@@ -374,19 +376,24 @@ export default function Editor({
           <div
             className="timeline"
             onPointerDown={(e) => {
-              scrubbing.current = true;
-              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-              const rect = e.currentTarget.getBoundingClientRect();
-              seek(((e.clientX - rect.left) / rect.width) * durationSec);
+              // don't seek yet — a plain click on a clip button must reach its
+              // own onClick. Only becomes a scrub once the pointer actually moves.
+              dragStart.current = e.clientX;
             }}
             onPointerMove={(e) => {
-              if (!scrubbing.current) return;
+              if (dragStart.current == null) return;
+              if (!scrubbing.current) {
+                if (Math.abs(e.clientX - dragStart.current) < 4) return;
+                scrubbing.current = true;
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              }
               const rect = e.currentTarget.getBoundingClientRect();
               const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
               seek(frac * durationSec);
             }}
             onPointerUp={() => {
               scrubbing.current = false;
+              dragStart.current = null;
             }}
           >
             {clips.map((c, i) => {
@@ -396,12 +403,9 @@ export default function Editor({
               return (
                 <button
                   key={i}
-                  className={`clip${selected === i ? ' selected' : ''}${c.clip ? '' : ' empty'}`}
+                  className={`clip${activeIndex === i ? ' selected' : ''}${c.clip ? '' : ' empty'}`}
                   style={{ left: `${left}%`, width: `${width}%`, background: seg ? TYPE_COLOR[seg.type] : '#333' }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    selectSegment(i);
-                  }}
+                  onClick={() => selectSegment(i)}
                   title={seg?.visual}
                 >
                   <span className="clip-idx">{i + 1}</span>
@@ -438,16 +442,16 @@ export default function Editor({
               onUpdateOverlay={onUpdateThumbnailOverlay}
             />
           )}
-          {script && clips[selected] && (
+          {script && clips[activeIndex] && (
             <MemoInspector
-              segment={script.segments[selected]}
-              edit={clips[selected]}
-              footage={footage[selected] ?? []}
+              segment={script.segments[activeIndex]}
+              edit={clips[activeIndex]}
+              footage={footage[activeIndex] ?? []}
               replicateReady={replicateReady}
-              onChange={(patch) => updateClip(selected, patch)}
-              onResearch={(kw: string[]) => onResearch(selected, kw)}
-              onGenerateImage={(p: string, prov?: 'free' | 'paid') => onGenerateImage(selected, p, prov)}
-              onGenerateVideo={(p: string) => onGenerateVideo(selected, p)}
+              onChange={(patch) => updateClip(activeIndex, patch)}
+              onResearch={(kw: string[]) => onResearch(activeIndex, kw)}
+              onGenerateImage={(p: string, prov?: 'free' | 'paid') => onGenerateImage(activeIndex, p, prov)}
+              onGenerateVideo={(p: string) => onGenerateVideo(activeIndex, p)}
             />
           )}
         </aside>

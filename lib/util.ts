@@ -33,6 +33,25 @@ export function activeCaption(words: WordBoundary[], t: number): string {
     .replace(/\s+([.,!?])/g, '$1');
 }
 
+/** Plain "M:SS" duration, e.g. for a draft card — `timecode()` above is for the scrubber and includes centiseconds. */
+export function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Coarse "how long ago" for a draft's last-saved time. */
+export function relativeTime(ts: number): string {
+  const diffSec = Math.max(0, (Date.now() - ts) / 1000);
+  if (diffSec < 60) return 'just now';
+  const diffMin = diffSec / 60;
+  if (diffMin < 60) return `${Math.floor(diffMin)}m ago`;
+  const diffHr = diffMin / 60;
+  if (diffHr < 24) return `${Math.floor(diffHr)}h ago`;
+  const diffDay = diffHr / 24;
+  if (diffDay < 7) return `${Math.floor(diffDay)}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export function download(filename: string, data: string | Blob, mime = 'text/plain') {
   const blob = typeof data === 'string' ? new Blob([data], { type: mime }) : data;
   const url = URL.createObjectURL(blob);

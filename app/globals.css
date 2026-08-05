@@ -1129,45 +1129,84 @@ button.ghost:hover {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.draft-banner {
+.draft-section {
+  margin-bottom: 24px;
+}
+.draft-section-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.draft-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.draft-card {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 10px;
+  transition: border-color 0.12s;
+}
+.draft-card:hover {
+  border-color: var(--accent-dim);
+}
+.draft-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 12px 36px 12px 14px;
+}
+.draft-card-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.draft-card-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--accent-dim);
-  background: rgba(52, 211, 192, 0.08);
-  border-radius: 10px;
-  font-size: 14px;
-}
-.draft-banner button {
-  background: var(--accent);
-  color: #06231f;
-  border: 0;
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-weight: 650;
-  font-size: 13px;
-}
-.draft-list {
-  justify-content: flex-start;
   flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
 }
-.draft-item {
+.draft-card-meta-item {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
-.draft-delete {
-  background: transparent !important;
-  color: var(--muted) !important;
-  padding: 4px 8px !important;
-  font-size: 15px !important;
+.draft-card-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 4px;
   line-height: 1;
 }
-.draft-delete:hover {
-  color: #ff6b6b !important;
+.draft-card-delete:hover {
+  color: #ff6b6b;
+}
+@media (max-width: 520px) {
+  .draft-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- AI generation box (inspector) ---------- */
