@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "vitest",
     "render": "remotion render remotion/index.ts Video out/video.mp4 --props=project.json",
     "prepare": "husky"
   },
@@ -24,6 +25,7 @@
     "@types/react-dom": "^19.2.3",
     "husky": "^9.1.7",
     "remotion": "^4.0.500",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
   }
 }
