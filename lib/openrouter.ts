@@ -70,6 +70,61 @@ The outro must ask viewers to subscribe and prompt a comment.`;
   return JSON.parse(extractJson(content)) as VideoScript;
 }
 
+const LEADS_SYSTEM = `You are a topic strategist for a faceless "you need to know this" YouTube channel, in English.
+Given a niche, generate 10 distinct video topic leads.
+
+Reply with ONLY a valid JSON object (no other text, no markdown fence):
+{
+  "leads": [
+    { "title": string, "hook": string }
+  ]
+}
+
+Rules:
+- Exactly 10 leads.
+- "title": 1-2 sentences, 5-10 words, phrased as a video topic (not a question header, not clickbait).
+- "hook": one concrete, specific fact, number, name, or date that anchors the video — never a generic phrase like "learn why" or "discover how".
+- No two leads may cover the same sub-territory within the niche — each must open a clearly different angle.
+- No clickbait: no exclamation marks, no question marks, no hyperbole ("insane", "shocking", "you won't believe").
+- Each topic must fit a 3-5 minute video (a single focused idea, not a broad survey).`;
+
+export async function generateLeads(
+  niche: string,
+): Promise<Array<{ title: string; hook: string }>> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set in .env.local');
+
+  const prompt = `Niche: "${niche}".
+Generate 10 distinct video topic leads for this niche, following the system rules above.`;
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'X-Title': 'faceless-studio',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      models: [MODEL, FALLBACK],
+      messages: [
+        { role: 'system', content: LEADS_SYSTEM },
+        { role: 'user', content: prompt },
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.7,
+      max_tokens: 1500,
+    }),
+  });
+
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${await res.text()}`);
+  const data: any = await res.json();
+  const content: string = data?.choices?.[0]?.message?.content ?? '';
+  if (!content) throw new Error('OpenRouter: empty response (check the model slug / rate limit)');
+  const parsed = JSON.parse(extractJson(content)) as { leads: Array<{ title: string; hook: string }> };
+  return parsed.leads ?? [];
+}
+
 export function fullNarration(script: VideoScript): string {
   return [script.hook, ...script.segments.map((s) => s.narration), script.outro]
     .map((t) => t.trim())
