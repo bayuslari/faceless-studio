@@ -22,6 +22,7 @@ export default function EditorPage() {
     setMusic,
     setMusicVolume,
     setMusicStartSec,
+    setAiVideoConfig,
     generateSeo,
     generateThumbnailPrompt,
     generateThumbnailImage,
@@ -68,6 +69,7 @@ export default function EditorPage() {
       onSetMusic={setMusic}
       onSetMusicVolume={setMusicVolume}
       onSetMusicStartSec={setMusicStartSec}
+      onSetAiVideoConfig={setAiVideoConfig}
       onGenerateSeo={generateSeo}
       onGenerateThumbnailPrompt={generateThumbnailPrompt}
       onGenerateThumbnailImage={generateThumbnailImage}

@@ -1650,3 +1650,174 @@ button.ghost:hover {
   color: var(--muted);
   text-align: center;
 }
+
+/* ---------- AI Video Config Panel ---------- */
+.ai-video-config-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ai-video-config-panel select,
+.ai-video-config-panel input[type='number'],
+.per-clip-model-picker select {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.ai-video-config-panel select:focus,
+.ai-video-config-panel input[type='number']:focus,
+.per-clip-model-picker select:focus {
+  outline: none;
+  border-color: #ffb800;
+}
+.config-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.checkbox input[type='checkbox'] {
+  accent-color: #ffb800;
+}
+.config-cost-estimate {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #1a1a1a;
+  border: 1px solid #ffb800;
+}
+.cost-header {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #ffb800;
+  font-weight: 650;
+}
+.cost-value {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: 2px;
+}
+.cost-breakdown {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* AI clip badge on the timeline */
+.clip-ai-badge {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #1a1a1a;
+  background: #ffb800;
+  border-radius: 3px;
+  padding: 1px 4px;
+  line-height: 1.3;
+}
+
+/* ---------- Per-clip model override modal ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+.per-clip-model-picker {
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  background: #1a1a1a;
+  border: 1px solid #ffb800;
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.per-clip-model-picker h4 {
+  margin: 0;
+  font-size: 14px;
+  color: #fff;
+}
+.picker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.picker-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+}
+.picker-cost-row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text);
+}
+.picker-cost-delta {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-weight: 650;
+  color: var(--muted);
+}
+.cost-delta-up {
+  color: #ff6b6b;
+}
+.cost-delta-down {
+  color: #34d3c0;
+}
+.picker-actions {
+  display: flex;
+  gap: 8px;
+}
+.picker-actions button {
+  flex: 1;
+  padding: 9px;
+  border-radius: 6px;
+  border: none;
+  font-weight: 650;
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn-apply {
+  background: #ffb800;
+  color: #1a1a1a;
+}
+.btn-apply:hover {
+  background: #e6a500;
+}
+.per-clip-model-picker .btn-cancel {
+  background: transparent;
+  color: #fff;
+  border: 1px solid var(--line);
+}
+.per-clip-model-picker .btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.06);
+}

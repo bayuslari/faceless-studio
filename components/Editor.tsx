@@ -10,8 +10,10 @@ import { TYPE_COLOR } from '@/lib/palette';
 import { base64ToBlob, download, timecode } from '@/lib/util';
 import { cuesToSrt } from '@/lib/timing';
 import AutoSegmentPanel from './AutoSegmentPanel';
+import AiVideoConfigPanel, { type AiVideoConfig } from './AiVideoConfigPanel';
 import Inspector from './Inspector';
 import MusicPanel from './MusicPanel';
+import PerClipModelPicker from './PerClipModelPicker';
 import SeoPanel from './SeoPanel';
 import ThumbnailPanel from './ThumbnailPanel';
 
@@ -20,6 +22,7 @@ const MemoMusicPanel = memo(MusicPanel);
 const MemoSeoPanel = memo(SeoPanel);
 const MemoThumbnailPanel = memo(ThumbnailPanel);
 const MemoAutoSegmentPanel = memo(AutoSegmentPanel);
+const MemoAiVideoConfigPanel = memo(AiVideoConfigPanel);
 
 const SPEEDS = [0.5, 1, 1.5, 2];
 
@@ -39,6 +42,7 @@ interface Props {
   onSetMusic: (clip: MusicClip | null) => void;
   onSetMusicVolume: (v: number) => void;
   onSetMusicStartSec: (sec: number) => void;
+  onSetAiVideoConfig: (config: Partial<AiVideoConfig>) => void;
   onGenerateSeo: (script: VideoScript) => Promise<void>;
   onGenerateThumbnailPrompt: (script: VideoScript) => Promise<void>;
   onGenerateThumbnailImage: (prompt: string, titleForDefault: string, provider: 'free' | 'paid') => Promise<void>;
@@ -64,6 +68,7 @@ export default function Editor({
   onSetMusic,
   onSetMusicVolume,
   onSetMusicStartSec,
+  onSetAiVideoConfig,
   onGenerateSeo,
   onGenerateThumbnailPrompt,
   onGenerateThumbnailImage,
@@ -87,6 +92,7 @@ export default function Editor({
     thumbnailPrompt,
     thumbnail,
     autoSegments,
+    aiVideoConfig,
   } = state;
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -97,6 +103,8 @@ export default function Editor({
   const [saved, setSaved] = useState(false);
   const [voiceoverVolume, setVoiceoverVolume] = useState(1);
   const [rate, setRate] = useState(1);
+  const [heroClipCount, setHeroClipCount] = useState(3);
+  const [overrideIndex, setOverrideIndex] = useState<number | null>(null);
   const scrubbing = useRef(false);
   const dragStart = useRef<number | null>(null);
 
@@ -409,15 +417,23 @@ export default function Editor({
               const seg = script?.segments[i];
               const left = (c.startSec / durationSec) * 100;
               const width = ((c.endSec - c.startSec) / durationSec) * 100;
+              const isAi = c.clip?.source === 'ai';
               return (
                 <button
                   key={i}
                   className={`clip${activeIndex === i ? ' selected' : ''}${c.clip ? '' : ' empty'}`}
                   style={{ left: `${left}%`, width: `${width}%`, background: seg ? TYPE_COLOR[seg.type] : '#333' }}
                   onClick={() => selectSegment(i)}
-                  title={seg?.visual}
+                  onContextMenu={(e) => {
+                    if (!isAi) return;
+                    e.preventDefault();
+                    selectSegment(i);
+                    setOverrideIndex(i);
+                  }}
+                  title={isAi ? `${seg?.visual ?? ''} — right-click to override AI model` : seg?.visual}
                 >
                   <span className="clip-idx">{i + 1}</span>
+                  {isAi && <span className="clip-ai-badge">{c.aiModel ? c.aiModel[0].toUpperCase() : 'AI'}</span>}
                 </button>
               );
             })}
@@ -426,6 +442,13 @@ export default function Editor({
         </section>
 
         <aside className="side">
+          <MemoAiVideoConfigPanel
+            config={aiVideoConfig}
+            clips={clips}
+            heroClipCount={heroClipCount}
+            onHeroClipCountChange={setHeroClipCount}
+            onConfigChange={onSetAiVideoConfig}
+          />
           <MemoMusicPanel
             music={music}
             volume={musicVolume}
@@ -473,6 +496,20 @@ export default function Editor({
         onRegenerate={onRegenerateAutoSegments}
         onCancel={onCancelAutoSegments}
       />
+
+      {overrideIndex !== null && clips[overrideIndex] && (
+        <div className="modal-backdrop" onClick={() => setOverrideIndex(null)}>
+          <PerClipModelPicker
+            clip={clips[overrideIndex]}
+            projectModel={overrideIndex < heroClipCount ? aiVideoConfig.heroModel : aiVideoConfig.fillerModel}
+            onApply={(aiModel, prunaDraft) => {
+              updateClip(overrideIndex, { aiModel, prunaDraft });
+              setOverrideIndex(null);
+            }}
+            onCancel={() => setOverrideIndex(null)}
+          />
+        </div>
+      )}
 
       <audio ref={audioRef} src={audioSrc} onEnded={() => setPlaying(false)} hidden />
       <audio ref={musicRef} loop hidden />
