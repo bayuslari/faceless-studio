@@ -69,6 +69,7 @@ export interface ProjectState {
   mimeType: string;
   durationSec: number;
   words: WordBoundary[];
+  ranges: BlockRange[];
   cues: CaptionCue[];
   clips: EditClip[];
   footage: Record<number, FootageClip[]>;
@@ -96,6 +97,7 @@ const initial: ProjectState = {
   mimeType: 'audio/mpeg',
   durationSec: 0,
   words: [],
+  ranges: [],
   cues: [],
   clips: [],
   footage: {},
@@ -202,6 +204,7 @@ export function useProject() {
       mimeType: tts.mimeType ?? 'audio/mpeg',
       durationSec: tts.durationSec,
       words: tts.words,
+      ranges: tts.ranges,
       cues: tts.cues,
       clips,
       phase: 'gathering',
@@ -420,6 +423,24 @@ export function useProject() {
     setState((s) => (s.thumbnail ? { ...s, thumbnail: { ...s.thumbnail, overlay: { ...s.thumbnail.overlay, ...patch } } } : s));
   }, []);
 
+  /** Swap the manual timeline for the auto-detected one and dismiss the suggestion panel. */
+  const acceptAutoSegments = useCallback((segments: EditClip[]) => {
+    setState((s) => ({ ...s, clips: segments, autoSegments: null }));
+  }, []);
+
+  /** Re-run beat detection against the current voiceover timing (e.g. after tweaking words/cues). */
+  const regenerateAutoSegments = useCallback(() => {
+    setState((s) => {
+      if (!s.script || !s.words.length || !s.ranges.length) return s;
+      return { ...s, autoSegments: detectSegments(s.words, s.script, s.ranges) };
+    });
+  }, []);
+
+  /** Dismiss the suggestion without touching the manual clips. */
+  const dismissAutoSegments = useCallback(() => {
+    setState((s) => ({ ...s, autoSegments: null }));
+  }, []);
+
   const updateCue = useCallback((index: number, text: string) => {
     setState((s) => {
       const cues = [...s.cues];
@@ -469,6 +490,9 @@ export function useProject() {
     generateVideoFor,
     updateClip,
     updateCue,
+    acceptAutoSegments,
+    regenerateAutoSegments,
+    dismissAutoSegments,
     searchMusic,
     setMusic,
     setMusicVolume,

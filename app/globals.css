@@ -1479,3 +1479,174 @@ button.ghost:hover {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Auto-Segment Panel */
+.auto-segment-panel {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  background: var(--panel);
+  border: 2px solid #ffb800;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-width: 400px;
+  z-index: 100;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.close-btn:hover {
+  color: var(--text);
+}
+
+.panel-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat .label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stat .value {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.panel-preview {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.preview-title {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.segment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.segment-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.segment-index {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  background: #ffb800;
+  color: #1a1a1a;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 24px;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+.segment-time {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.segment-more {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.panel-actions button {
+  flex: 1;
+  padding: 0.6rem;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.15s ease;
+}
+
+.btn-accept {
+  background: #ffb800;
+  color: #1a1a1a;
+}
+
+.btn-accept:hover {
+  background: #e6a500;
+}
+
+.btn-regenerate {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.btn-regenerate:hover {
+  background: var(--line);
+}
+
+.btn-cancel {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.btn-cancel:hover {
+  background: var(--panel-2);
+}
+
+.panel-note {
+  padding: 0.5rem 1rem;
+  background: var(--panel-2);
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-align: center;
+}

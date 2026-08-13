@@ -9,6 +9,7 @@ import { kenBurns, toCss } from '@/lib/kenburns';
 import { TYPE_COLOR } from '@/lib/palette';
 import { base64ToBlob, download, timecode } from '@/lib/util';
 import { cuesToSrt } from '@/lib/timing';
+import AutoSegmentPanel from './AutoSegmentPanel';
 import Inspector from './Inspector';
 import MusicPanel from './MusicPanel';
 import SeoPanel from './SeoPanel';
@@ -18,6 +19,7 @@ const MemoInspector = memo(Inspector);
 const MemoMusicPanel = memo(MusicPanel);
 const MemoSeoPanel = memo(SeoPanel);
 const MemoThumbnailPanel = memo(ThumbnailPanel);
+const MemoAutoSegmentPanel = memo(AutoSegmentPanel);
 
 const SPEEDS = [0.5, 1, 1.5, 2];
 
@@ -27,6 +29,9 @@ interface Props {
   claudeReady: boolean;
   updateClip: (index: number, patch: Partial<EditClip>) => void;
   updateCue: (index: number, text: string) => void;
+  onAcceptAutoSegments: (segments: EditClip[]) => void;
+  onRegenerateAutoSegments: () => void;
+  onCancelAutoSegments: () => void;
   onResearch: (index: number, keywords: string[]) => Promise<void>;
   onGenerateImage: (index: number, prompt: string, provider?: 'free' | 'paid') => Promise<void>;
   onGenerateVideo: (index: number, prompt: string) => Promise<void>;
@@ -49,6 +54,9 @@ export default function Editor({
   claudeReady,
   updateClip,
   updateCue,
+  onAcceptAutoSegments,
+  onRegenerateAutoSegments,
+  onCancelAutoSegments,
   onResearch,
   onGenerateImage,
   onGenerateVideo,
@@ -78,6 +86,7 @@ export default function Editor({
     seo,
     thumbnailPrompt,
     thumbnail,
+    autoSegments,
   } = state;
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -456,6 +465,14 @@ export default function Editor({
           )}
         </aside>
       </div>
+
+      <MemoAutoSegmentPanel
+        autoSegments={autoSegments}
+        currentClips={clips}
+        onAccept={onAcceptAutoSegments}
+        onRegenerate={onRegenerateAutoSegments}
+        onCancel={onCancelAutoSegments}
+      />
 
       <audio ref={audioRef} src={audioSrc} onEnded={() => setPlaying(false)} hidden />
       <audio ref={musicRef} loop hidden />

@@ -12,6 +12,9 @@ export default function EditorPage() {
     state,
     updateClip,
     updateCue,
+    acceptAutoSegments,
+    regenerateAutoSegments,
+    dismissAutoSegments,
     research,
     generateImageFor,
     generateVideoFor,
@@ -55,6 +58,9 @@ export default function EditorPage() {
       claudeReady={claudeReady}
       updateClip={updateClip}
       updateCue={updateCue}
+      onAcceptAutoSegments={acceptAutoSegments}
+      onRegenerateAutoSegments={regenerateAutoSegments}
+      onCancelAutoSegments={dismissAutoSegments}
       onResearch={research}
       onGenerateImage={generateImageFor}
       onGenerateVideo={generateVideoFor}
