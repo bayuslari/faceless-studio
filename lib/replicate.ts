@@ -117,3 +117,115 @@ export async function generateVideo(prompt: string, model = DEFAULT_VIDEO_MODEL)
   if (!url) throw new Error('Replicate did not return a video URL.');
   return url;
 }
+
+/**
+ * Generate video using Pruna (prunaai/p-video).
+ * Supports draft mode (4x faster/cheaper) for filler clips.
+ *
+ * @param prompt - Video description prompt
+ * @param draft - true = draft mode (faster, lower quality), false = standard
+ * @returns Video URL
+ */
+export async function generateVideoPruna(prompt: string, draft: boolean): Promise<string> {
+  const output = await runPrediction(
+    'prunaai/p-video',
+    {
+      prompt,
+      image: null, // no image input for motion only
+      draft,
+      resolution: '720p',
+      fps: 24,
+      duration: 6,
+    },
+    { pollTries: 240, pollIntervalMs: 2500 },
+  );
+  const url = pickUrl(output);
+  if (!url) throw new Error('Replicate did not return a video URL.');
+  return url;
+}
+
+/**
+ * Generate video using Kling (kwaivgi/kling-v3-video).
+ * IMPORTANT: Audio defaults ON and roughly triples cost — always pass sound: 'off'.
+ *
+ * @param prompt - Video description prompt
+ * @param mode - 'standard' (720p), 'pro' (1080p+), '4k' (4K)
+ * @returns Video URL
+ */
+export async function generateVideoKling(
+  prompt: string,
+  mode: 'standard' | 'pro' | '4k' = 'standard',
+): Promise<string> {
+  const output = await runPrediction(
+    'kwaivgi/kling-v3-video',
+    {
+      prompt,
+      start_image: null,
+      duration: 6, // int, 3-15 seconds
+      mode,
+      sound: 'off', // CRITICAL: suppress audio to reduce cost
+    },
+    { pollTries: 240, pollIntervalMs: 2500 },
+  );
+  const url = pickUrl(output);
+  if (!url) throw new Error('Replicate did not return a video URL.');
+  return url;
+}
+
+/**
+ * Generate video using Seedance (bytedance/seedance-2.0).
+ * High quality with good prompt adherence. Premium pricing.
+ *
+ * @param prompt - Video description prompt
+ * @returns Video URL
+ */
+export async function generateVideoSeedance(prompt: string): Promise<string> {
+  const output = await runPrediction(
+    'bytedance/seedance-2.0',
+    {
+      prompt,
+      image: null,
+      duration: 6,
+      resolution: '720p',
+      aspect_ratio: '16:9',
+      generate_audio: false,
+    },
+    { pollTries: 240, pollIntervalMs: 2500 },
+  );
+  const url = pickUrl(output);
+  if (!url) throw new Error('Replicate did not return a video URL.');
+  return url;
+}
+
+/**
+ * Generate video using Veo (google/veo-3.1-lite).
+ * Best quality among available models, official pricing.
+ * IMPORTANT: duration must snap to one of: 4, 6, or 8 seconds.
+ *
+ * @param prompt - Video description prompt
+ * @param duration - 4, 6, or 8 seconds (snaps to nearest if provided)
+ * @returns Video URL
+ */
+export async function generateVideoVeo(
+  prompt: string,
+  duration: 4 | 6 | 8 = 6,
+): Promise<string> {
+  // Validate duration is one of the allowed values
+  if (![4, 6, 8].includes(duration)) {
+    duration = 6; // default to 6 if invalid
+  }
+
+  const output = await runPrediction(
+    'google/veo-3.1-lite',
+    {
+      prompt,
+      image: null,
+      duration,
+      resolution: '720p',
+    },
+    { pollTries: 240, pollIntervalMs: 2500 },
+  );
+  const url = pickUrl(output);
+  if (!url) throw new Error('Replicate did not return a video URL.');
+  return url;
+}
