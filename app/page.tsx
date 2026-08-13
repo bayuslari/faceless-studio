@@ -43,6 +43,17 @@ const VOICE_MODELS: { id: VoiceModel; label: string; note: string }[] = [
 
 type Mode = 'topic' | 'script';
 
+const NICHE_PRESETS = [
+  'How Things Work',
+  'Science & Space',
+  'Human Body & Health',
+  'Money & Economics',
+  'History Explained',
+  'Psychology & Behavior',
+  'Nature & Animals',
+  'Technology Explained',
+];
+
 export default function Page() {
   const router = useRouter();
   const { state, drafts, run, runFromScript, runFromScriptAndAudio, restore, reset, removeDraft } =
@@ -56,6 +67,11 @@ export default function Page() {
   const [scriptProvider, setScriptProvider] = useState<ScriptProvider>('free');
   const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>('edge');
   const [voiceModel, setVoiceModel] = useState<VoiceModel>('eleven_flash_v2_5');
+  const [niche, setNiche] = useState<string | null>(null);
+  const [customNiche, setCustomNiche] = useState('');
+  const [leads, setLeads] = useState<Array<{ title: string; hook: string }>>([]);
+  const [isLoadingLeads, setIsLoadingLeads] = useState(false);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/config')
@@ -103,6 +119,25 @@ export default function Page() {
   const opts = { scriptProvider, voiceProvider, voiceModel };
   const steps: Phase[] = mode === 'script' ? ['voicing', 'gathering'] : ['writing', 'voicing', 'gathering'];
   const minimaxReady = providers.minimaxNative || (providers.replicate && providers.elevenlabs);
+
+  const fetchLeads = async (selectedNiche: string) => {
+    setIsLoadingLeads(true);
+    setLeadsError(null);
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ niche: selectedNiche }),
+      });
+      const data: any = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? 'Failed to fetch leads');
+      setLeads(data.leads ?? []);
+    } catch (err: any) {
+      setLeadsError(err?.message ?? 'Error loading leads');
+    } finally {
+      setIsLoadingLeads(false);
+    }
+  };
 
   const start = () => {
     if (mode === 'topic') {
@@ -193,6 +228,122 @@ export default function Page() {
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {niche === null ? (
+          <div className="niche-picker-section">
+            <span className="draft-section-label">Pick a niche to get topic ideas</span>
+            <div className="niche-presets">
+              {NICHE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  className="niche-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setNiche(preset);
+                    fetchLeads(preset);
+                  }}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <div className="niche-custom">
+              <input
+                value={customNiche}
+                onChange={(e) => setCustomNiche(e.target.value)}
+                placeholder="Or type your own niche…"
+                disabled={busy}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && customNiche.trim()) {
+                    setNiche(customNiche.trim());
+                    fetchLeads(customNiche.trim());
+                  }
+                }}
+              />
+              <button
+                disabled={busy || !customNiche.trim()}
+                onClick={() => {
+                  setNiche(customNiche.trim());
+                  fetchLeads(customNiche.trim());
+                }}
+              >
+                Go
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="leads-picker-section">
+            <button
+              className="back-button"
+              disabled={busy}
+              onClick={() => {
+                setNiche(null);
+                setLeads([]);
+                setLeadsError(null);
+              }}
+            >
+              ← Pick different niche
+            </button>
+
+            {isLoadingLeads && <div className="loading">Loading leads…</div>}
+            {leadsError && <div className="error">{leadsError}</div>}
+
+            {!isLoadingLeads && leads.length > 0 && (
+              <>
+                <div className="leads-list">
+                  {leads.map((lead, i) => (
+                    <button
+                      key={i}
+                      className="lead-card"
+                      disabled={busy}
+                      onClick={() => {
+                        setTopic(lead.title);
+                        setMode('topic');
+                      }}
+                    >
+                      <span className="lead-title">{lead.title}</span>
+                      <span className="lead-hook">{lead.hook}</span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="load-more-button"
+                  disabled={busy || isLoadingLeads}
+                  onClick={() => fetchLeads(niche)}
+                >
+                  Load 10 more topics
+                </button>
+              </>
+            )}
+
+            <div className="custom-topic-section">
+              <span className="draft-section-label">Or write your own topic</span>
+              <div className="composer">
+                <input
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="e.g. why the deep ocean is still the biggest mystery on earth"
+                  disabled={busy}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && topic.trim()) {
+                      setMode('topic');
+                      run(topic.trim(), opts);
+                    }
+                  }}
+                />
+                <button
+                  disabled={busy || !topic.trim()}
+                  onClick={() => {
+                    setMode('topic');
+                    run(topic.trim(), opts);
+                  }}
+                >
+                  {busy ? 'Working…' : 'Start with custom topic'}
+                </button>
+              </div>
             </div>
           </div>
         )}
