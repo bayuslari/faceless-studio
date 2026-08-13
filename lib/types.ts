@@ -109,6 +109,9 @@ export interface EditClip {
   clip: FootageClip | null; // chosen media
   trimStartSec: number; // in-point inside the source video
   kenBurns: KenBurns;
+  // Multi-model video generation overrides
+  aiModel?: string; // 'pruna' | 'kling' | 'seedance' | 'veo'
+  prunaDraft?: boolean; // only valid if aiModel === 'pruna'
 }
 
 /** Whole serializable project state (for Remotion export). */
