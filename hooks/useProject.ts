@@ -81,6 +81,12 @@ export interface ProjectState {
   thumbnail: ThumbnailState | null;
   autoSegments: EditClip[] | null;
   segmentDetectionEnabled: boolean;
+  aiVideoConfig: {
+    heroModel: 'pruna' | 'kling' | 'seedance' | 'veo';
+    fillerModel: 'pruna' | 'kling' | 'seedance' | 'veo';
+    prunaHeroDraft: boolean;
+    prunaFillerDraft: boolean;
+  };
 }
 
 export interface RunOptions {
@@ -110,6 +116,12 @@ const initial: ProjectState = {
   thumbnail: null,
   autoSegments: null,
   segmentDetectionEnabled: false,
+  aiVideoConfig: {
+    heroModel: 'veo',
+    fillerModel: 'pruna',
+    prunaHeroDraft: false,
+    prunaFillerDraft: true,
+  },
 };
 
 type Persisted = Omit<ProjectState, 'phase' | 'error'>;
@@ -393,6 +405,16 @@ export function useProject() {
     setState((s) => ({ ...s, musicStartSec: sec }));
   }, []);
 
+  const setAiVideoConfig = useCallback(
+    (config: Partial<ProjectState['aiVideoConfig']>) => {
+      setState((s) => ({
+        ...s,
+        aiVideoConfig: { ...s.aiVideoConfig, ...config },
+      }));
+    },
+    [],
+  );
+
   const generateSeo = useCallback(async (script: VideoScript) => {
     const { seo } = await postJson<{ seo: SeoMetadata }>('/api/seo', { script });
     setState((s) => ({ ...s, seo }));
@@ -497,6 +519,7 @@ export function useProject() {
     setMusic,
     setMusicVolume,
     setMusicStartSec,
+    setAiVideoConfig,
     generateSeo,
     generateThumbnailPrompt,
     generateThumbnailImage,
