@@ -16,6 +16,7 @@ import type {
 } from '@/lib/types';
 import type { BlockRange } from '@/lib/timing';
 import { defaultKenBurns } from '@/lib/kenburns';
+import { detectSegments } from '@/lib/segment-detection';
 import { guessKeywords } from '@/lib/script-import';
 import { saveDraft, loadDraft, createDraft, deleteDraft, listDrafts, type DraftMeta } from '@/lib/draft';
 import { defaultOverlay } from '@/lib/thumbnail';
@@ -77,6 +78,8 @@ export interface ProjectState {
   seo: SeoMetadata | null;
   thumbnailPrompt: string;
   thumbnail: ThumbnailState | null;
+  autoSegments: EditClip[] | null;
+  segmentDetectionEnabled: boolean;
 }
 
 export interface RunOptions {
@@ -103,6 +106,8 @@ const initial: ProjectState = {
   seo: null,
   thumbnailPrompt: '',
   thumbnail: null,
+  autoSegments: null,
+  segmentDetectionEnabled: false,
 };
 
 type Persisted = Omit<ProjectState, 'phase' | 'error'>;
@@ -201,6 +206,11 @@ export function useProject() {
       clips,
       phase: 'gathering',
     }));
+
+    // best-effort auto-segmentation from voiceover word boundaries — purely a
+    // suggestion the editor UI can opt into; never overrides manual clips
+    const detected = detectSegments(tts.words, script, tts.ranges);
+    setState((s) => ({ ...s, autoSegments: detected }));
 
     // pick a default background track matching the video's topic — the user
     // can always browse and swap it from the music panel afterwards
