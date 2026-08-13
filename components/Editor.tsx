@@ -37,7 +37,7 @@ interface Props {
   onCancelAutoSegments: () => void;
   onResearch: (index: number, keywords: string[]) => Promise<void>;
   onGenerateImage: (index: number, prompt: string, provider?: 'free' | 'paid') => Promise<void>;
-  onGenerateVideo: (index: number, prompt: string) => Promise<void>;
+  onGenerateVideo: (index: number, prompt: string, heroClipCount: number) => Promise<void>;
   onSearchMusic: (query: string) => Promise<MusicClip[]>;
   onSetMusic: (clip: MusicClip | null) => void;
   onSetMusicVolume: (v: number) => void;
@@ -474,16 +474,16 @@ export default function Editor({
               onUpdateOverlay={onUpdateThumbnailOverlay}
             />
           )}
-          {script && clips[activeIndex] && (
+          {script && clips[activeIndex] && script.segments[clips[activeIndex].segmentIndex] && (
             <MemoInspector
-              segment={script.segments[activeIndex]}
+              segment={script.segments[clips[activeIndex].segmentIndex]}
               edit={clips[activeIndex]}
               footage={footage[activeIndex] ?? []}
               replicateReady={replicateReady}
               onChange={(patch) => updateClip(activeIndex, patch)}
               onResearch={(kw: string[]) => onResearch(activeIndex, kw)}
               onGenerateImage={(p: string, prov?: 'free' | 'paid') => onGenerateImage(activeIndex, p, prov)}
-              onGenerateVideo={(p: string) => onGenerateVideo(activeIndex, p)}
+              onGenerateVideo={(p: string) => onGenerateVideo(activeIndex, p, heroClipCount)}
             />
           )}
         </aside>

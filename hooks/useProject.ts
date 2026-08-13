@@ -361,27 +361,40 @@ export function useProject() {
     });
   }, []);
 
-  const generateVideoFor = useCallback(async (index: number, prompt: string) => {
-    const { url } = await postJson<{ url: string }>('/api/video', { prompt });
-    const aiClip: FootageClip = {
-      id: `ai-video-${index}-${Date.now()}`,
-      source: 'ai',
-      kind: 'video',
-      thumb: url,
-      videoUrl: url,
-      width: 1280,
-      height: 720,
-      durationSec: 0,
-      author: 'AI',
-      pageUrl: url,
-    };
-    setState((s) => {
-      const clips = [...s.clips];
-      clips[index] = { ...clips[index], clip: aiClip, trimStartSec: 0 };
-      const existing = s.footage[index] ?? [];
-      return { ...s, clips, footage: { ...s.footage, [index]: [aiClip, ...existing] } };
-    });
-  }, []);
+  const generateVideoFor = useCallback(
+    async (index: number, prompt: string, heroClipCount: number) => {
+      const isHero = index < heroClipCount;
+      const model = isHero ? state.aiVideoConfig.heroModel : state.aiVideoConfig.fillerModel;
+      const prunaDraft = isHero ? state.aiVideoConfig.prunaHeroDraft : state.aiVideoConfig.prunaFillerDraft;
+      const clip = state.clips[index];
+      const effectiveModel = clip?.aiModel ?? model;
+      const effectiveDraft = clip?.prunaDraft ?? prunaDraft;
+      const { url } = await postJson<{ url: string }>('/api/video', {
+        prompt,
+        model: effectiveModel,
+        prunaDraft: effectiveDraft,
+      });
+      const aiClip: FootageClip = {
+        id: `ai-video-${index}-${Date.now()}`,
+        source: 'ai',
+        kind: 'video',
+        thumb: url,
+        videoUrl: url,
+        width: 1280,
+        height: 720,
+        durationSec: 0,
+        author: 'AI',
+        pageUrl: url,
+      };
+      setState((s) => {
+        const clips = [...s.clips];
+        clips[index] = { ...clips[index], clip: aiClip, trimStartSec: 0 };
+        const existing = s.footage[index] ?? [];
+        return { ...s, clips, footage: { ...s.footage, [index]: [aiClip, ...existing] } };
+      });
+    },
+    [state.aiVideoConfig, state.clips],
+  );
 
   const updateClip = useCallback((index: number, patch: Partial<EditClip>) => {
     setState((s) => {
