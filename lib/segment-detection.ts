@@ -1,6 +1,6 @@
 import type { EditClip, VideoScript, WordBoundary } from './types.js';
 import type { BlockRange } from './timing.js';
-import { defaultKenBurns } from './kenburns.js';
+import { defaultKenBurns } from './kenburns';
 
 const MIN_WORDS_PER_BEAT = 3;
 const TARGET_WORDS_PER_BEAT = 6;
